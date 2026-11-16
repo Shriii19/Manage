@@ -42,6 +42,17 @@ test('status and priority filters combine with search', () => {
   assert.equal(filterAssignments(items, { ...options, priority: 'Low' }).length, 0)
 })
 
+test('assignee filter matches assigned team members and combines with other filters', () => {
+  const items = [
+    assignment({ id: 'maya' }),
+    assignment({ id: 'theo', assignees: [{ id: 'theo', name: 'Theo Park' }] }),
+  ]
+  const options = { search: '', status: 'all' as const, priority: 'all' as const, sort: 'deadline' as const, today }
+  assert.deepEqual(filterAssignments(items, { ...options, assigneeId: 'theo' }).map((item) => item.id), ['theo'])
+  assert.equal(filterAssignments(items, { ...options, assigneeId: 'missing' }).length, 0)
+  assert.equal(filterAssignments(items, options).length, 2)
+})
+
 test('deadline sort puts unfinished work first without mutating the input', () => {
   const items = [assignment({ id: 'done', deadline: '2026-10-01', completedAt: today }), assignment({ id: 'later', deadline: '2026-11-05' }), assignment({ id: 'urgent', deadline: '2026-10-28' })]
   assert.deepEqual(filterAssignments(items, { search: '', status: 'all', priority: 'all', sort: 'deadline', today }).map((item) => item.id), ['urgent', 'later', 'done'])

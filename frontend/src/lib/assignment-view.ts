@@ -29,13 +29,14 @@ export function formatDate(value: string): string {
   return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function filterAssignments(assignments: Assignment[], { search, status, priority, sort, today }: {
-  search: string; status: StatusFilter; priority: Priority | 'all'; sort: SortOrder; today?: string
+export function filterAssignments(assignments: Assignment[], { search, status, assigneeId, priority, sort, today }: {
+  search: string; status: StatusFilter; priority: Priority | 'all'; sort: SortOrder; today?: string; assigneeId?: string
 }): Assignment[] {
   const needle = search.trim().toLocaleLowerCase()
   const priorities: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 }
   return assignments.filter((item) =>
     (status === 'all' || getStatus(item, today) === status) &&
+    (!assigneeId || item.assignees.some((person) => person.id === assigneeId)) &&
     (priority === 'all' || item.priority === priority) &&
     (!needle || [item.projectName, item.notes, ...item.tasks, ...item.assignees.map((person) => person.name)].join(' ').toLocaleLowerCase().includes(needle)),
   ).sort((a, b) => {
