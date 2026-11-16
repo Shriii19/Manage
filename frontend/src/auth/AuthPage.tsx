@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { errorMessage } from '../lib/api.ts'
 import { authClient } from '../lib/auth-client.ts'
 import '../App.css'
 import './auth.css'
@@ -50,6 +51,8 @@ export function AuthPage() {
           setError(error.message ?? 'Could not sign in.')
         }
       }
+    } catch (err) {
+      setError(errorMessage(err, isSignUp ? 'Could not create your account.' : 'Could not sign in.'))
     } finally {
       setBusy(false)
     }
@@ -58,12 +61,17 @@ export function AuthPage() {
   async function handleGoogle() {
     setError('')
     setBusy(true)
-    const { error } = await authClient.signIn.social({
-      provider: 'google',
-      callbackURL: window.location.origin,
-    })
-    if (error) {
-      setError(error.message ?? 'Google sign-in failed.')
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: window.location.origin,
+      })
+      if (error) {
+        setError(error.message ?? 'Google sign-in failed.')
+        setBusy(false)
+      }
+    } catch (err) {
+      setError(errorMessage(err, 'Google sign-in failed.'))
       setBusy(false)
     }
   }
