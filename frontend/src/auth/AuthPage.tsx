@@ -113,6 +113,7 @@ export function AuthPage() {
               <button
                 className="demo-fill"
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   setEmail('test@manage')
                   setPassword('1234')
@@ -142,6 +143,7 @@ export function AuthPage() {
                 autoComplete="name"
                 placeholder="Jane Doe"
                 required
+                disabled={busy}
               />
             </label>
             )}
@@ -155,6 +157,7 @@ export function AuthPage() {
                 autoComplete="email"
                 placeholder="you@company.com"
                 required
+                disabled={busy}
               />
             </label>
 
@@ -170,10 +173,12 @@ export function AuthPage() {
                   maxLength={128}
                   placeholder={isSignUp ? 'At least 8 characters' : ''}
                   required
+                  disabled={busy}
                 />
                 <button
                   className="icon-button password-toggle"
                   type="button"
+                  disabled={busy}
                   aria-label={passwordVisible ? 'Hide password' : 'Show password'}
                   aria-pressed={passwordVisible}
                   onClick={() => setPasswordVisible((visible) => !visible)}
@@ -202,6 +207,7 @@ export function AuthPage() {
             <button
               type="button"
               className="link-button"
+              disabled={busy}
               onClick={() => switchMode(isSignUp ? 'sign-in' : 'sign-up')}
             >
               {isSignUp ? 'Sign in' : 'Create an account'}
