@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { errorMessage } from '../lib/api.ts'
 import { authClient } from '../lib/auth-client.ts'
+import { Icon } from '../components/Icon.tsx'
 import '../App.css'
 import './auth.css'
 
@@ -11,6 +12,7 @@ export function AuthPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -158,16 +160,27 @@ export function AuthPage() {
 
             <label className="field">
               <span>Password</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                minLength={isSignUp ? 8 : undefined}
-                maxLength={128}
-                placeholder={isSignUp ? 'At least 8 characters' : ''}
-                required
-              />
+              <span className="password-field">
+                <input
+                  type={passwordVisible ? 'text' : 'password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                  minLength={isSignUp ? 8 : undefined}
+                  maxLength={128}
+                  placeholder={isSignUp ? 'At least 8 characters' : ''}
+                  required
+                />
+                <button
+                  className="icon-button password-toggle"
+                  type="button"
+                  aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={passwordVisible}
+                  onClick={() => setPasswordVisible((visible) => !visible)}
+                >
+                  <Icon name={passwordVisible ? 'eyeOff' : 'eye'} size={18} />
+                </button>
+              </span>
             </label>
 
             <p className="error" role="alert" aria-live="polite">
