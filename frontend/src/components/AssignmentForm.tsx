@@ -23,6 +23,7 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
   const [error, setError] = useState('')
 
   function update<K extends keyof typeof form>(key: K, value: typeof form[K]) {
+    setError('')
     setForm((previous) => ({ ...previous, [key]: value }))
   }
 
