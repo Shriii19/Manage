@@ -239,6 +239,28 @@ textarea { resize: vertical; min-height: 80px; }
   .person-row { font-size: 11px; }
 }
 
+@media (min-width: 481px) and (max-width: 760px) {
+  .assignment-list .assignment-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+
+  .assignment-list .card-topline {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 7px 0 0;
+    justify-content: flex-start;
+  }
+
+  .assignment-list h3 { grid-column: 1; grid-row: 1; }
+  .assignment-list .card-people { grid-column: 1; grid-row: 3; margin: 0; padding-top: 12px; }
+  .assignment-list .card-deadline { grid-column: 1 / -1; grid-row: 4; }
+  .assignment-list .deadline-relative { width: auto; margin-left: auto; }
+  .assignment-list .card-actions { grid-column: 2; grid-row: 1 / 4; flex-direction: column; gap: 5px; }
+  .assignment-list .card-tags { grid-column: 1 / -1; grid-row: 5; }
+  .assignment-list .card-notes { grid-column: 1 / -1; grid-row: 6; }
+}
+
 /* Keep the account bar and workspace on one shared, responsive canvas. */
 .user-bar {
   width: min(1640px, calc(100% - 48px));
