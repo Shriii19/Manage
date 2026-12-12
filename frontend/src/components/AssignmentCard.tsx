@@ -8,7 +8,7 @@ export function AssignmentCard({ item, canManage, pending, today, onEdit, onDele
   const status = getStatus(item, today)
   return (
     <article className={`assignment-card card-${status}`} aria-label={item.projectName} aria-busy={pending}>
-      <div className="card-topline"><span className={`chip status-${status}`}><span className="status-dot" />{status === 'open' ? 'In progress' : status === 'overdue' ? 'Overdue' : 'Completed'}</span><span className={`priority priority-${item.priority}`}><span className="priority-bars" aria-hidden="true"><i /><i /><i /></span>{item.priority}</span></div>
+      <div className="card-topline"><span className={`chip status-${status}`}><span className="status-dot" />{status === 'open' ? 'Open' : status === 'overdue' ? 'Overdue' : 'Completed'}</span><span className={`priority priority-${item.priority}`}><span className="priority-bars" aria-hidden="true"><i /><i /><i /></span>{item.priority}</span></div>
       <h3>{item.projectName}</h3>
       <div className="chips card-tags">{item.tasks.map((task) => <span className="chip task-chip" key={task}>{task}</span>)}</div>
       {item.notes && <p className="card-notes">{item.notes}</p>}
