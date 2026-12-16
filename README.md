@@ -1,5 +1,9 @@
 # Project Assignment Tracker
 
+See the [project review and prioritized fix list](docs/PROJECT_REVIEW.md) for tested workflows,
+known issues, screenshots and the release checklist. The [team access review](docs/PROJECT_REVIEW.md#make-access-and-assignments-clear)
+records where the API guide below differs from current assignment permissions and filters.
+
 ## Tech Stack
 
 - Frontend: React + TypeScript + Vite
