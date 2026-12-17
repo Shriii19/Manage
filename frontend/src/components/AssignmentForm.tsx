@@ -31,8 +31,10 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
     event.preventDefault()
     const tasks = [...new Set([...form.tasks, ...form.customTasks.split(',').map((task) => task.trim()).filter(Boolean)])]
     if (!form.projectName.trim()) { setError('Enter a project name.'); return }
-    if (!assignment && !form.personIds.length) { setError('Select at least one team member.'); return }
     if (!tasks.length) { setError('Select a workstream or add a custom tag.'); return }
+    if (tasks.length > 30) { setError('Use 30 workstreams or custom tags at most.'); return }
+    if (tasks.some((task) => task.length > 60)) { setError('Each workstream or custom tag must be 60 characters or fewer.'); return }
+    if (form.personIds.length > 50) { setError('Assign no more than 50 team members.'); return }
     if (form.deadline < form.assignDate) { setError('The deadline must be on or after the start date.'); return }
     setBusy(true)
     setError('')
@@ -64,7 +66,7 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
           <label className="field"><span>Custom tags <span className="optional">Optional</span></span><input value={form.customTasks} onChange={(event) => update('customTasks', event.target.value)} placeholder="e.g. Research, accessibility" /><small className="field-hint">Separate tags with commas.</small></label>
           <label className="field"><span>Notes <span className="optional">Optional</span></span><textarea rows={3} value={form.notes} onChange={(event) => update('notes', event.target.value)} maxLength={5000} placeholder="Add context, useful links, or anything the team should know." /></label>
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="form-footer"><button className="btn btn-secondary" type="button" onClick={onClose}>Cancel</button><button className="btn btn-primary" type="submit" disabled={!people.length && !assignment}><Icon name={assignment ? 'check' : 'plus'} />{busy ? 'Saving…' : assignment ? 'Save changes' : 'Create assignment'}</button></div>
+          <div className="form-footer"><button className="btn btn-secondary" type="button" onClick={onClose}>Cancel</button>          <button className="btn btn-primary" type="submit"><Icon name={assignment ? 'check' : 'plus'} />{busy ? 'Saving…' : assignment ? 'Save changes' : 'Create assignment'}</button></div>
         </fieldset>
       </form>
     </Modal>
