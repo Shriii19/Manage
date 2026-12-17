@@ -37,6 +37,25 @@ test("assignment updates accept partial changes but reject unknown fields", () =
   assert.equal(updateAssignmentBodySchema.safeParse({ completed: true, isAdmin: true }).success, false);
 });
 
+test("assignment validation enforces task and assignee limits", () => {
+  assert.equal(createAssignmentBodySchema.safeParse({
+    ...validCreate,
+    tasks: Array.from({ length: 30 }, (_, index) => `Task ${index}`),
+  }).success, true);
+  assert.equal(createAssignmentBodySchema.safeParse({
+    ...validCreate,
+    tasks: Array.from({ length: 31 }, (_, index) => `Task ${index}`),
+  }).success, false);
+  assert.equal(createAssignmentBodySchema.safeParse({
+    ...validCreate,
+    personIds: Array.from({ length: 50 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+  }).success, true);
+  assert.equal(createAssignmentBodySchema.safeParse({
+    ...validCreate,
+    personIds: Array.from({ length: 51 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+  }).success, false);
+});
+
 test("assignment list filters and route parameters are validated", () => {
   assert.deepEqual(assignmentListQuerySchema.parse({ status: "overdue" }), { status: "overdue" });
   assert.equal(assignmentListQuerySchema.safeParse({ status: "pending" }).success, false);

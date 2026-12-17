@@ -64,6 +64,10 @@ export function TeamBar({
 
   function handleCreateTeam(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!teamName.trim()) {
+      setError('Enter a team name.')
+      return
+    }
     void run(async () => {
       onTeamCreated(await createTeam(teamName.trim()))
       setTeamName('')
@@ -74,6 +78,10 @@ export function TeamBar({
   function handleAddPerson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!activeTeam) return
+    if (!personName.trim()) {
+      setError('Enter a member name.')
+      return
+    }
     void run(async () => {
       onPersonAdded(await addPerson(activeTeam.id, personName.trim()))
       // Keep the form open so several names can be added in a row.
@@ -148,7 +156,7 @@ export function TeamBar({
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? 'Creating…' : 'Create Team'}
           </button>
-          <button className="text-button" type="button" onClick={() => setMode('idle')} disabled={busy}>Cancel</button>
+          <button className="text-button" type="button" onClick={() => { setMode('idle'); setError('') }} disabled={busy}>Cancel</button>
         </form>
       )}
 
@@ -168,7 +176,7 @@ export function TeamBar({
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? 'Adding…' : 'Add'}
           </button>
-          <button className="text-button" type="button" onClick={() => setMode('idle')} disabled={busy}>Done</button>
+          <button className="text-button" type="button" onClick={() => { setMode('idle'); setError('') }} disabled={busy}>Done</button>
         </form>
       )}
 
