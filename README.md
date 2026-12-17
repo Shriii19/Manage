@@ -110,10 +110,12 @@ Every `/api/*` route requires `Authorization: Bearer <Neon Auth JWT>`.
 | POST | `/api/teams/:teamId/members` | owner, manager (add an existing user by `email`) |
 | PATCH | `/api/teams/:teamId/members/:userId` | owner (change role) |
 | DELETE | `/api/teams/:teamId/members/:userId` | owner, manager (members only), or yourself |
-| GET | `/api/teams/:teamId/assignments?status=open\|overdue\|completed&assigneeId=<uuid>\|me` | any member |
+| GET | `/api/teams/:teamId/assignments?status=open\|overdue\|completed&personId=<uuid>` | any member |
 | POST | `/api/teams/:teamId/assignments` | owner, manager |
-| PATCH | `/api/teams/:teamId/assignments/:id` | owner, manager; the assignee may only send `{ "completed": bool }` |
+| PATCH | `/api/teams/:teamId/assignments/:id` | owner, manager |
 | DELETE | `/api/teams/:teamId/assignments/:id` | owner, manager |
+| GET / POST | `/api/teams/:teamId/people` | any member / owner, manager |
+| DELETE | `/api/teams/:teamId/people/:personId` | owner, manager |
 
 ## Using the workspace
 
