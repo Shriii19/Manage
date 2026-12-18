@@ -3,8 +3,8 @@ import { z } from "zod";
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-  NEON_AUTH_URL: z.url(),
+  DATABASE_URL: z.url({protocol: /^postgres(ql)?$/}),
+  NEON_AUTH_URL: z.httpUrl(),
   FRONTEND_URL: z.url().default("http://localhost:5173"),
 });
 
