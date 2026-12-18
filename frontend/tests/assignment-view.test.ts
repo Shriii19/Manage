@@ -5,7 +5,7 @@ import { daysUntil, deadlineLabel, filterAssignments, getStatus } from '../src/l
 
 const today = '2026-10-30'
 const assignment = (patch: Partial<Assignment> = {}): Assignment => ({
-  id: 'one', teamId: 'team', projectName: 'Website redesign', assignees: [{ id: 'maya', name: 'Maya Chen' }],
+  id: 'one', revision:1,archivedAt:null, teamId: 'team', projectName: 'Website redesign', assignees: [{ id: 'maya', name: 'Maya Chen' }],
   createdBy: null, assignDate: '2026-10-20', deadline: today, priority: 'Medium', tasks: ['Frontend'],
   notes: 'Review accessibility', completedAt: null, createdAt: '2026-10-20T10:00:00Z', updatedAt: '2026-10-20T10:00:00Z', ...patch,
 })
