@@ -33,7 +33,7 @@ export function Modal({ title, description, onClose, busy = false, children, com
       onClick={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
       <div className="modal-content">
         <header className="modal-header">
-          <div><p className="kicker">Assignment details</p><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div>
+          <div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div>
           <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><Icon name="close" /></button>
         </header>
         {children}

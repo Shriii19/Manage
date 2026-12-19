@@ -1,6 +1,9 @@
 import type { CSSProperties } from 'react'
 
 const paths = {
+  archive:'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
+  restore:'M3 4v6h6 M3 10a9 9 0 1 1 2 8',
+  filters:'M3 6h7 M14 6h7 M3 18h11 M18 18h3 M10 4h4v4h-4z M14 16h4v4h-4z',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   list: 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   plus: 'M12 5v14 M5 12h14',

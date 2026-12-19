@@ -1,58 +1,36 @@
-import { useState } from 'react'
-import { type Assignment, type Person, type Team } from '../lib/api.ts'
-import { importLegacyAssignments, readLegacyAssignments } from '../lib/legacy-import.ts'
+import {useState} from 'react'
+import {errorMessage,type Assignment,type Team,type Person} from '../lib/api.ts'
+import {importLegacyAssignments,parseLegacy,readLegacyAssignments} from '../lib/legacy-import.ts'
 
-type LegacyImportBannerProps = {
-  team: Team
-  people: Person[]
-  onPeopleAdded: (people: Person[]) => void
-  onImported: (assignments: Assignment[]) => void
-}
-
-/** Offers a one-time import of assignments saved in localStorage before the backend was connected. */
-export function LegacyImportBanner({ team, people, onPeopleAdded, onImported }: LegacyImportBannerProps) {
-  const [pending, setPending] = useState(() => readLegacyAssignments().length)
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState('')
-  const [hidden, setHidden] = useState(false)
-
-  if (hidden || (pending === 0 && !result)) {
-    return null
-  }
-
-  async function handleImport() {
-    setBusy(true)
-    try {
-      const { imported, addedPeople, failed } = await importLegacyAssignments(team.id, people)
-      onPeopleAdded(addedPeople)
-      onImported(imported)
-      setPending(failed)
-      setResult(
-        failed > 0
-          ? `Imported ${imported.length}. ${failed} could not be imported and are still saved in this browser.`
-          : `Imported ${imported.length} assignments into ${team.name}.`,
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="team-bar notice-bar">
-      <p>
-        {result ||
-          `Found ${pending} ${pending === 1 ? 'assignment' : 'assignments'} saved in this browser from before the backend was connected.`}
-      </p>
-      <div className="actions">
-        {pending > 0 && (
-          <button className="btn btn-primary" type="button" onClick={handleImport} disabled={busy}>
-            {busy ? 'Importing…' : `Import into ${team.name}`}
-          </button>
-        )}
-        <button className="btn btn-secondary" type="button" onClick={() => setHidden(true)} disabled={busy}>
-          {pending > 0 ? 'Not now' : 'Dismiss'}
-        </button>
-      </div>
-    </section>
-  )
+export function LegacyImportBanner({team,people,onPeopleAdded,onImported,manual,onClose}:{
+ team:Team;people:Person[];onPeopleAdded:(rows:Person[])=>void;onImported:(rows:Assignment[])=>void;manual:boolean;onClose:()=>void
+}){
+ const [entries,setEntries]=useState(readLegacyAssignments)
+ const [hidden,setHidden]=useState(false)
+ const [busy,setBusy]=useState(false)
+ const [result,setResult]=useState('')
+ const [errors,setErrors]=useState<string[]>([])
+ if(!manual&&(hidden||(!entries.length&&!result)))return null
+ async function start(){
+  setBusy(true)
+  try{
+   const {imported,remaining,addedPeople,failures,storageWarning}=await importLegacyAssignments(team.id,people,entries)
+   onPeopleAdded(addedPeople);onImported(imported)
+   setEntries(remaining);setErrors(failures)
+   setResult('Saved or matched '+imported.length+' in '+team.name+'. '+remaining.length+' pending.'+(storageWarning?' Browser storage unavailable. Keep your backup.':''))
+  }catch(err){setErrors([errorMessage(err)])}finally{setBusy(false)}
+ }
+ return <section className="notice import-panel">
+  {manual&&<label className="field">Import an older tracker backup<input type="file" accept=".json,application/json" disabled={busy} onChange={async e=>{
+    const file=e.target.files?.[0]
+    if(!file)return
+    setResult('');setErrors([]);setEntries([])
+    try{setEntries(parseLegacy(await file.text()))}catch(err){setErrors([errorMessage(err)])}
+  }}/></label>}
+  {result&&<p role="status">{result}</p>}
+  {entries.length>0&&<><strong>{entries.length} saved in this browser or backup</strong><p>{entries.slice(0,4).map(e=>e.projectName).join(', ')}{entries.length>4?'…':''}</p>
+   <button className="btn btn-primary" disabled={busy} onClick={start}>{busy?'Importing…':'Import into '+team.name}</button></>}
+  {errors.map((error,i)=><p role="alert" key={i}>{error}</p>)}
+  <button className="btn btn-secondary" disabled={busy} onClick={()=>{setHidden(true);onClose()}}>Dismiss</button>
+ </section>
 }
