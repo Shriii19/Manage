@@ -1,18 +1,17 @@
-import { useState, type FormEvent } from 'react'
-import { createAssignment, errorMessage, updateAssignment, type Assignment, type Person, type Priority } from '../lib/api.ts'
-import { todayYmd } from '../lib/assignment-view.ts'
+import { useRef,useState, type FormEvent } from 'react'
+import {changesFrom} from '../lib/workspace.ts'
+import { addPerson,ApiError,listAssignments,createAssignment, errorMessage, updateAssignment, type Assignment, type Person, type Priority } from '../lib/api.ts'
 import { Modal } from './Modal.tsx'
-import { Icon } from './Icon.tsx'
 
 const TASK_OPTIONS = ['Frontend', 'Backend', 'API', 'Admin', 'QA', 'DevOps', 'Database', 'UI/UX']
 
-export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }: {
-  teamId: string; people: Person[]; assignment: Assignment | null; onClose: () => void; onSaved: (assignment: Assignment) => void
+export function AssignmentForm({ teamId, people, assignment, onClose, onSaved, today, onPerson }: {
+  today:string; onPerson:(p:Person)=>void;teamId: string; people: Person[]; assignment: Assignment | null; onClose: () => void; onSaved: (assignment: Assignment) => void
 }) {
   const [form, setForm] = useState(() => ({
     projectName: assignment?.projectName ?? '',
     personIds: assignment?.assignees.map((person) => person.id) ?? [],
-    assignDate: assignment?.assignDate ?? todayYmd(),
+    assignDate: assignment?.assignDate ?? today,
     deadline: assignment?.deadline ?? '',
     priority: assignment?.priority ?? 'Medium' as Priority,
     tasks: assignment?.tasks.filter((task) => TASK_OPTIONS.includes(task)) ?? [],
@@ -22,6 +21,23 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const [person,setPerson]=useState('')
+  const [sourceKey]=useState(()=>'create:'+crypto.randomUUID())
+  const [latest,setLatest]=useState<Assignment|null>(null)
+  const [expired,setExpired]=useState(false)
+  const initial=useRef(form)
+  function close(){
+   if((!person.trim()&&JSON.stringify(form)===JSON.stringify(initial.current))||window.confirm('Discard your unsaved changes?'))onClose()
+  }
+  async function add(){
+    if(!person.trim()){setError('Enter a person’s name.');return}
+    if(form.personIds.length>=50){setError('Select up to 50 people.');return}
+    setBusy(true)
+    try{
+      const saved=await addPerson(teamId,person.trim());onPerson(saved);setPerson('')
+      update('personIds',[...form.personIds,saved.id])
+    }catch(err){setError(errorMessage(err))}finally{setBusy(false)}
+  }
   function update<K extends keyof typeof form>(key: K, value: typeof form[K]) {
     setError('')
     setForm((previous) => ({ ...previous, [key]: value }))
@@ -29,33 +45,50 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const useLatest=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='merge'
+    if(latest&&!useLatest){setError('Review the current version below before applying your changes.');return}
+    if(person.trim()){setError('Add the new person or clear the name before saving.');return}
     const tasks = [...new Set([...form.tasks, ...form.customTasks.split(',').map((task) => task.trim()).filter(Boolean)])]
     if (!form.projectName.trim()) { setError('Enter a project name.'); return }
     if (!tasks.length) { setError('Select a workstream or add a custom tag.'); return }
     if (tasks.length > 30) { setError('Use 30 workstreams or custom tags at most.'); return }
     if (tasks.some((task) => task.length > 60)) { setError('Each workstream or custom tag must be 60 characters or fewer.'); return }
-    if (form.personIds.length > 50) { setError('Assign no more than 50 team members.'); return }
+    if (form.personIds.length > 50) { setError('Assign no more than 50 people.'); return }
     if (form.deadline < form.assignDate) { setError('The deadline must be on or after the start date.'); return }
     setBusy(true)
+    setExpired(false)
     setError('')
     try {
       const input = { projectName: form.projectName.trim(), personIds: form.personIds, assignDate: form.assignDate, deadline: form.deadline, priority: form.priority, tasks, notes: form.notes.trim() }
-      onSaved(assignment ? await updateAssignment(teamId, assignment.id, input) : await createAssignment(teamId, input))
+      if(!assignment){onSaved(await createAssignment(teamId,{...input,sourceKey}));return}
+      const patch=changesFrom(assignment,input)
+      if(!Object.keys(patch).length){onClose();return}
+      onSaved(await updateAssignment(latest??assignment,patch))
     } catch (err) {
-      setError(errorMessage(err, 'Could not save this assignment. Please try again.'))
+      setExpired(err instanceof ApiError&&err.status===401)
+      setError(errorMessage(err,'Could not save this assignment. Please try again.'))
+      if(assignment&&err instanceof ApiError&&err.status===409){
+        try{
+          const current=(await listAssignments(teamId)).find(item=>item.id===assignment.id)
+          setLatest(current??null)
+          if(!current)setError('This assignment has been archived or removed. Your draft is still here.')
+        }catch{setError('Could not load the latest version. Retry to compare changes.')}
+      }
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal title={assignment ? 'Edit assignment' : 'Create an assignment'} description="Give your team a clear next step." onClose={onClose} busy={busy}>
-      <form className="form assignment-form" onSubmit={submit}>
+    <Modal title={assignment ? 'Edit assignment' : 'Create an assignment'} description="Leave the assignment unassigned or choose one or more people." onClose={close} busy={busy}>
+      <form className="form assignment-form" onSubmit={submit} onKeyDown={e=>{if(e.key==='Enter'&&(e.target as HTMLElement).id==='inline-person'){e.preventDefault();void add()}}}>
         <fieldset className="form-fieldset" disabled={busy}>
           <label className="field"><span>Project name <span className="required">*</span></span><input data-autofocus value={form.projectName} onChange={(event) => update('projectName', event.target.value)} placeholder="e.g. Website redesign" maxLength={160} required /></label>
           <fieldset className="task-box"><legend>Assign to <span className="selection-count">{form.personIds.length} selected</span></legend>
-            <p className="field-hint">Choose the people responsible for this work.</p>
-            {people.length === 0 ? <p className="notice">Add a team member from the sidebar first.</p> : <div className="task-grid">{people.map((person) => <label className="task-option" key={person.id}><input type="checkbox" checked={form.personIds.includes(person.id)} onChange={() => update('personIds', form.personIds.includes(person.id) ? form.personIds.filter((id) => id !== person.id) : [...form.personIds, person.id])} /><span className="mini-avatar" aria-hidden="true">{person.name.charAt(0).toUpperCase()}</span><span>{person.name}</span></label>)}</div>}
+
+            {people.length === 0 ? null : <div className="task-grid">{people.map((person) => <label className="task-option" key={person.id}><input type="checkbox" checked={form.personIds.includes(person.id)} onChange={() => update('personIds', form.personIds.includes(person.id) ? form.personIds.filter((id) => id !== person.id) : [...form.personIds, person.id])} /><span className="mini-avatar" aria-hidden="true">{person.name.charAt(0).toUpperCase()}</span><span>{person.name}</span></label>)}</div>}
+          <div className="inline-actions"><input id="inline-person" aria-label="New person name" placeholder="New person’s name" value={person} maxLength={80} onChange={e=>{setError('');setPerson(e.target.value)}}/><button className="btn btn-secondary" type="button" onClick={add}>Add person</button></div>
+          <small className="field-hint">Adding a person saves the name to this team immediately. Team access is separate.</small>
           </fieldset>
           <div className="field-row">
             <label className="field"><span>Start date <span className="required">*</span></span><input type="date" value={form.assignDate} onChange={(event) => update('assignDate', event.target.value)} required /></label>
@@ -66,10 +99,11 @@ export function AssignmentForm({ teamId, people, assignment, onClose, onSaved }:
           <label className="field"><span>Custom tags <span className="optional">Optional</span></span><input value={form.customTasks} onChange={(event) => update('customTasks', event.target.value)} placeholder="e.g. Research, accessibility" /><small className="field-hint">Separate tags with commas.</small></label>
           <label className="field"><span>Notes <span className="optional">Optional</span></span><textarea rows={3} value={form.notes} onChange={(event) => update('notes', event.target.value)} maxLength={5000} placeholder="Add context, useful links, or anything the team should know." /></label>
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="form-footer"><button className="btn btn-secondary" type="button" onClick={onClose}>Cancel</button>          <button className="btn btn-primary" type="submit"><Icon name={assignment ? 'check' : 'plus'} />{busy ? 'Saving…' : assignment ? 'Save changes' : 'Create assignment'}</button></div>
+          {expired&&<a href="/" target="_blank" rel="noopener">Sign in in another tab, then retry here</a>}
+          {latest&&<div className="notice"><strong>Current saved version</strong><p>{latest.projectName} · {latest.priority} · {latest.assignDate} – {latest.deadline}</p><p>{latest.assignees.map(p=>p.name).join(', ')||'Unassigned'} · {latest.tasks.join(', ')}</p><p>{latest.notes||'No notes'}</p><p>Applying your changes replaces only fields you edited, including any that someone else also changed.</p></div>}
+          <div className="form-footer"><button className="btn btn-secondary" type="button" onClick={close}>Cancel</button><button className="btn btn-primary" type="submit" value={latest?'merge':'save'}>{busy?'Saving…':latest?'Apply my changes':assignment?'Save changes':'Create assignment'}</button></div>
         </fieldset>
       </form>
     </Modal>
   )
 }
-
