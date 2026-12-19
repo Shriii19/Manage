@@ -1,216 +1,134 @@
-import { useRef, useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import { Icon } from '../components/Icon.tsx'
-import {
-  addPerson,
-  createTeam,
-  deleteTeam,
-  errorMessage,
-  removePerson,
-  type Person,
-  type Team,
-} from '../lib/api.ts'
+import { Modal } from '../components/Modal.tsx'
+import {addPerson,createTeam,deleteTeam,errorMessage,removePerson,changeTeam,listMembers,grantAccess,changeRole,linkPerson,removeMember,transfer,listInvites,inviteMember,cancelInvite,type Person,type Team,type Invitation,type Member} from '../lib/api.ts'
 
-type Mode = 'idle' | 'new-team' | 'add-member'
-
-type TeamBarProps = {
-  teams: Team[]
-  activeTeam: Team | null
-  people: Person[]
-  loading: boolean
-  onSelectTeam: (teamId: string) => void
-  onTeamCreated: (team: Team) => void
-  onTeamDeleted: (teamId: string) => void
-  onPersonAdded: (person: Person) => void
-  onPersonRemoved: (personId: string) => void
+type Props={
+ teams:Team[];team:Team|null;people:Person[];userId:string;loading:boolean
+ select:(id:string)=>void;created:(team:Team)=>void;removed:()=>void;changed:(team:Team)=>void
+ personAdded:(person:Person)=>void; personRemoved:(id:string)=>void
 }
-
-export function TeamBar({
-  teams,
-  activeTeam,
-  people,
-  loading,
-  onSelectTeam,
-  onTeamCreated,
-  onTeamDeleted,
-  onPersonAdded,
-  onPersonRemoved,
-}: TeamBarProps) {
-  const [mode, setMode] = useState<Mode>(teams.length === 0 ? 'new-team' : 'idle')
-  const [teamName, setTeamName] = useState('')
-  const [personName, setPersonName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const personInput = useRef<HTMLInputElement>(null)
-
-  const isOwner = activeTeam?.role === 'owner'
-  const canManage = isOwner || activeTeam?.role === 'manager'
-
-  function toggleMode(next: Mode) {
-    setMode((current) => (current === next ? 'idle' : next))
-    setError('')
+type Panel='create'|'people'|'access'|'settings'
+const titles={create:'Create a team',people:'Assignees',access:'Team access',settings:'Team settings'}
+export function TeamBar(props:Props){
+ const {team,teams,people,userId}=props
+ const [panel,setPanel]=useState<Panel|null>(null)
+ const [name,setName]=useState('')
+ const [zone,setZone]=useState(team?.timeZone??Intl.DateTimeFormat().resolvedOptions().timeZone)
+ const [email,setEmail]=useState('')
+ const [members,setMembers]=useState<Member[]>([])
+ const [invites,setInvites]=useState<Invitation[]>([])
+ const [error,setError]=useState('')
+ const [notice,setNotice]=useState('')
+ const [busy,setBusy]=useState(false)
+ const personField=useRef<HTMLInputElement>(null)
+ const owner=team?.role==='owner'
+ const manage=owner||team?.role==='manager'
+ const zones=Array.from(new Set(['UTC',zone,...Intl.supportedValuesOf('timeZone')]))
+ function open(next:Panel|null){
+  setPanel(next);setError('');setNotice('');setEmail('')
+  setName(next==='settings'?team?.name??'':'')
+  setZone(next==='settings'&&team?team.timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone)
+  if(next==='access')void run(refresh)
+ }
+ useEffect(()=>{if(panel==='people'&&!busy)personField.current?.focus()},[panel,busy])
+ async function run(action:()=>Promise<void>){
+  if(busy)return
+  setBusy(true);setError('');setNotice('')
+  try{await action()}catch(e){setError(errorMessage(e))}finally{setBusy(false)}
+ }
+ async function refresh(){
+   if(!team)return
+   const [accounts,links]=await Promise.all([listMembers(team.id),manage?listInvites(team.id):Promise.resolve([])])
+   setMembers(accounts);setInvites(links)
+   const me=accounts.find(m=>m.userId===userId)
+   if(me)props.changed({...team,role:me.role,personId:me.personId})
+ }
+ function access(action:()=>Promise<unknown>){
+   void run(async()=>{await action();setEmail('');await refresh();setNotice('Team access updated.')})
+ }
+ async function save(){
+  if(!name.trim())throw new Error(panel==='people'?'Enter a person’s name.':'Enter a team name.')
+  if(panel==='create')props.created(await createTeam(name.trim()))
+  if(!team)return
+  if(panel==='people'){
+    props.personAdded(await addPerson(team.id,name.trim()));setName('');setNotice('Person added.');return
   }
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
+  if(panel==='settings'){
+    const updated=await changeTeam(team.id,name.trim(),zone)
+    props.changed({...team,...updated})
   }
-
-  function handleCreateTeam(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!teamName.trim()) {
-      setError('Enter a team name.')
-      return
-    }
-    void run(async () => {
-      onTeamCreated(await createTeam(teamName.trim()))
-      setTeamName('')
-      setMode('idle')
-    })
-  }
-
-  function handleAddPerson(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!activeTeam) return
-    if (!personName.trim()) {
-      setError('Enter a member name.')
-      return
-    }
-    void run(async () => {
-      onPersonAdded(await addPerson(activeTeam.id, personName.trim()))
-      // Keep the form open so several names can be added in a row.
-      setPersonName('')
-      personInput.current?.focus()
-    })
-  }
-
-  function handleDeleteTeam() {
-    if (!activeTeam) return
-    const message = `Delete team "${activeTeam.name}"? Its members and all its assignments will be permanently deleted.`
-    if (!window.confirm(message)) return
-    void run(async () => {
-      await deleteTeam(activeTeam.id)
-      onTeamDeleted(activeTeam.id)
-    })
-  }
-
-  function handleRemovePerson(person: Person) {
-    if (!activeTeam) return
-    if (!window.confirm(`Remove ${person.name} from this team? They will be removed from any assigned work.`)) return
-    void run(async () => {
-      await removePerson(activeTeam.id, person.id)
-      onPersonRemoved(person.id)
-    })
-  }
-
-  return (
-    <section className="team-panel" aria-label="Team management">
-      <p className="nav-label">Your team</p>
-      <div className="team-bar-main">
-        {teams.length > 0 ? (
-          <label className="field compact">
-            <span className="sr-only">Team</span>
-            <select aria-label="Team" value={activeTeam?.id ?? ''} onChange={(event) => onSelectTeam(event.target.value)} disabled={busy}>
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <p className="team-bar-hint">A place for your people and projects.</p>
-        )}
-
-      </div>
-
-      <div className="team-quick-actions">
-        <button className="text-button" type="button" onClick={() => toggleMode('new-team')} disabled={busy} aria-expanded={mode === 'new-team'}>
-          <Icon name="plus" size={15} /> New team
-        </button>
-        {canManage && (
-          <button className="text-button" type="button" onClick={() => toggleMode('add-member')} disabled={busy || loading} aria-expanded={mode === 'add-member'}>
-            <Icon name="users" size={15} /> Add member
-          </button>
-        )}
-      </div>
-
-      {mode === 'new-team' && (
-        <form className="team-bar-form" onSubmit={handleCreateTeam}>
-          <input
-            value={teamName}
-            onChange={(event) => setTeamName(event.target.value)}
-            placeholder="Team name"
-            aria-label="New team name"
-            maxLength={120}
-            required
-            disabled={busy}
-            autoFocus
-          />
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            {busy ? 'Creating…' : 'Create Team'}
-          </button>
-          <button className="text-button" type="button" onClick={() => { setMode('idle'); setError('') }} disabled={busy}>Cancel</button>
-        </form>
-      )}
-
-      {mode === 'add-member' && (
-        <form className="team-bar-form" onSubmit={handleAddPerson}>
-          <input
-            ref={personInput}
-            value={personName}
-            onChange={(event) => setPersonName(event.target.value)}
-            placeholder="Member name, e.g. Shree"
-            aria-label="New member name"
-            maxLength={80}
-            required
-            disabled={busy}
-            autoFocus
-          />
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            {busy ? 'Adding…' : 'Add'}
-          </button>
-          <button className="text-button" type="button" onClick={() => { setMode('idle'); setError('') }} disabled={busy}>Done</button>
-        </form>
-      )}
-
-      {activeTeam && <details className="team-details" open>
-        <summary>Team members <span className="count-badge">{loading ? '–' : people.length}</span></summary>
-        {loading ? <p className="field-hint">Loading your team…</p> : !people.length ? <p className="field-hint">{canManage ? 'Add your first team member to start assigning work.' : 'No team members added yet.'}</p> : <div className="team-people">
-          {people.map((person) => (
-            <div className="person-row" key={person.id}>
-              <span className="mini-avatar" aria-hidden="true">{person.name.charAt(0).toUpperCase()}</span>
-              <span>{person.name}</span>
-              {canManage && (
-                <button
-                  type="button"
-                  className="icon-button chip-remove"
-                  onClick={() => handleRemovePerson(person)}
-                  disabled={busy}
-                  aria-label={`Remove ${person.name}`}
-                  title={`Remove ${person.name}`}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>}
-      </details>}
-
-      {isOwner && <details className="team-settings"><summary>Team settings</summary><p className="field-hint">You’re the owner of this team.</p><button className="text-button text-danger" type="button" onClick={handleDeleteTeam} disabled={busy}><Icon name="trash" size={14} />Delete team</button></details>}
-
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  )
+  open(null)
+ }
+ return <>
+ <div className="team-bar">
+ {team&&<select value={team.id} aria-label="Team" onChange={e=>props.select(e.target.value)}>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+ <button className={'btn '+(team?'btn-secondary':'btn-primary')} onClick={()=>open('create')}><Icon name="plus" size={16}/>New team</button>
+ {team&&<>
+ <button className="btn btn-secondary" disabled={props.loading} onClick={()=>open('people')}><Icon name="users" size={16}/>Assignees · {people.length}</button>
+ <button className="btn btn-secondary" onClick={()=>open('access')}>Team access</button>
+ {owner&&<button className="text-button" onClick={()=>open('settings')}>Team settings</button>}
+ </>}
+ </div>
+ {panel&&<Modal title={titles[panel]} busy={busy} compact={panel==='create'||panel==='settings'} onClose={()=>open(null)}>
+ {error&&<p role="alert" className="error">{error}</p>}{notice&&<p role="status" className="notice">{notice}</p>}
+ <fieldset disabled={busy} className="form-fieldset">
+ {(panel==='create'||panel==='settings')&&<form className="form" onSubmit={e=>{e.preventDefault();void run(save)}}>
+  <label className="field">Team name<input required data-autofocus value={name} onChange={e=>{setName(e.target.value);setError('')}} maxLength={120}/></label>
+  {panel==='settings'&&<label className="field">Team time zone<select value={zone} onChange={e=>setZone(e.target.value)}>{zones.map(z=><option key={z}>{z}</option>)}</select></label>}
+  <button className="btn btn-primary">{panel==='create'?'Create team':'Save changes'}</button>
+ </form>}
+ {team&&panel==='settings'&&<button className="text-button text-danger" onClick={()=>{
+   if(window.confirm('Permanently delete '+team.name+' and all its assignments, history and team access? This cannot be undone.'))void run(async()=>{await deleteTeam(team.id);props.removed()})
+ }}>Delete team</button>}
+ {team&&panel==='people'&&<>
+  <p>These names can be assigned work. To give someone sign-in access, use Team access.</p>
+  {manage&&<form className="inline-actions" onSubmit={e=>{e.preventDefault();void run(save)}}>
+   <input ref={personField} required aria-label="New person name" value={name} placeholder="Person’s name" maxLength={80} onChange={e=>{setError('');setName(e.target.value)}}/>
+   <button className="btn btn-primary">Add person</button>
+  </form>}
+  {people.length===0&&<p>No assignees yet. You can still create work.</p>}
+  <div>{people.map(person=><div key={person.id} className="person-row"><strong>{person.name}</strong>
+  {manage&&<button className="text-button text-danger" aria-label={'Remove '+person.name} onClick={()=>{
+    if(window.confirm('Remove '+person.name+' from all assignments? Account access stays unchanged.'))void run(async()=>{await removePerson(team.id,person.id);props.personRemoved(person.id)})
+  }}>Remove</button>}</div>)}</div>
+ </>}
+ {team&&panel==='access'&&<>
+  <p>Members can read team work. Managers can also edit work and add members. Only the owner can link names, change roles or transfer ownership.</p>
+  {manage&&<form className="form" onSubmit={e=>{e.preventDefault();access(()=>inviteMember(team.id,email.trim()))}}>
+   <label className="field">Account email<input value={email} type="email" required placeholder="name@example.com" onChange={e=>{setEmail(e.target.value);setError('')}}/></label>
+   <div className="inline-actions"><button className="btn btn-primary">Create invite link</button>
+    <button type="button" className="btn btn-secondary" disabled={!email.trim()} onClick={()=>{if(window.confirm('Give '+email+' immediate member access to '+team.name+'?'))access(()=>grantAccess(team.id,email.trim()))}}>Add existing account</button>
+   </div>
+   <small>Share the link privately with the invited email. Links expire in seven days. Creating a new link replaces the old one.</small>
+  </form>}
+  {invites.map(invite=>{
+   const url=location.origin+'/#invite='+invite.id
+   return <div className="form" key={invite.id}><label className="field">Invitation for {invite.email}<input readOnly value={url} onFocus={e=>e.target.select()}/></label>
+   <div className="inline-actions"><button className="text-button" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(url);setNotice('Link copied.')})}>Copy link</button>
+    <button className="text-button text-danger" onClick={()=>access(()=>cancelInvite(team.id,invite.id))}>Revoke link</button></div></div>
+  })}
+  {members.map(m=>{
+    const self=m.userId===userId
+    return <section className="account-row" key={m.userId}>
+    <strong>{m.name}{self?' (you)':''} · {m.role}</strong><small>{m.email}</small>
+    {owner&&<label className="field">Linked assignee<select value={m.personId??''} onChange={e=>{const value=e.target.value;access(()=>linkPerson(team.id,m.userId,value||null))}}>
+    <option value="">No linked name</option>{people.map(p=><option key={p.id} value={p.id} disabled={members.some(other=>other.userId!==m.userId&&other.personId===p.id)}>{p.name}</option>)}
+    </select></label>}
+    <div className="inline-actions">
+    {owner&&!self&&<>
+     <button className="text-button" onClick={()=>{const role=m.role==='member'?'manager':'member';if(window.confirm('Make '+m.name+' a '+role+'?'))access(()=>changeRole(team.id,m.userId,role))}}>Make {m.role==='member'?'manager':'member'}</button>
+     <button className="text-button" onClick={()=>{if(window.confirm('Transfer ownership to '+m.email+'? You will become a manager.'))access(()=>transfer(team.id,m.userId))}}>Transfer ownership</button>
+    </>}
+    {m.role!=='owner'&&(owner||self||(manage&&m.role==='member'))&&<button className="text-button text-danger" onClick={()=>{
+      if(!window.confirm('Remove '+m.email+' from this team? Assigned names will remain.'))return
+      if(self)void run(async()=>{await removeMember(team.id,m.userId);props.removed()})
+      else access(()=>removeMember(team.id,m.userId))
+    }}>{self?'Leave team':'Remove access'}</button>}
+    </div></section>
+  })}
+ </>}
+ </fieldset>
+ </Modal>}
+ </>
 }
