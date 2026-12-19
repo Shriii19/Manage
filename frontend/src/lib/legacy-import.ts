@@ -1,102 +1,56 @@
-import {
-  addPerson,
-  createAssignment,
-  updateAssignment,
-  type Assignment,
-  type Person,
-  type Priority,
-} from './api.ts'
+import { addPerson,createAssignment,errorMessage,listPeople,ApiError,type Assignment,type Person,type Priority } from './api.ts'
 
-// Shape written by the pre-backend version of the app.
-type LegacyAssignment = {
-  id: string
-  projectName: string
-  assignedTo: string
-  assignDate: string
-  deadline: string
-  priority: Priority
-  tasks: string[]
-  notes: string
-  completed: boolean
-  createdAt: string
+export type LegacyEntry={
+ id:string;projectName:string;assignedTo?:string;assignDate:string;deadline:string
+ priority:Priority;tasks:string[];notes?:string;description?:string;completed:boolean
 }
+const keys=['project-assignments-react-v1','project-assignment-tracker-v1']
+const marker=(id:string)=>'manage-imported:'+id
 
-const LEGACY_KEY = 'project-assignments-react-v1'
-// Imported items are moved here instead of being deleted, so nothing is lost if an import goes wrong.
-const BACKUP_KEY = 'project-assignments-react-v1-imported'
-
-function readKey(key: string): LegacyAssignment[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(parsed) ? (parsed as LegacyAssignment[]) : []
-  } catch {
-    return []
-  }
+export function parseLegacy(raw:string):LegacyEntry[]{
+ const rows:unknown=JSON.parse(raw)
+ if(!Array.isArray(rows)||rows.some(row=>!row||typeof row.id!=='string'||!row.id.trim()||typeof row.projectName!=='string'||!Array.isArray(row.tasks)))throw new Error('Choose an assignment backup with valid record IDs, names and tags.')
+ return rows
 }
-
-function writeKey(key: string, items: LegacyAssignment[]) {
-  if (items.length === 0) {
-    localStorage.removeItem(key)
-  } else {
-    localStorage.setItem(key, JSON.stringify(items))
-  }
+export function readLegacyAssignments(){
+ const entries=new Map<string,LegacyEntry>()
+ for(const key of keys){
+  try{
+    const raw=localStorage.getItem(key)
+    if(raw)for(const row of parseLegacy(raw))if(!localStorage.getItem(marker(row.id)))entries.set(row.id,row)
+  }catch{ /* Leave unreadable data intact. */ }
+ }
+ return [...entries.values()]
 }
-
-export function readLegacyAssignments(): LegacyAssignment[] {
-  return readKey(LEGACY_KEY)
-}
-
-export async function importLegacyAssignments(
-  teamId: string,
-  people: Person[],
-): Promise<{ imported: Assignment[]; addedPeople: Person[]; failed: number }> {
-  const imported: Assignment[] = []
-  const addedPeople: Person[] = []
-  const done: LegacyAssignment[] = []
-  const remaining: LegacyAssignment[] = []
-  const byName = new Map(people.map((person) => [person.name.trim().toLowerCase(), person.id]))
-
-  /** Old assignees were free text: reuse a member with the same name, or add them to the team. */
-  async function personIdFor(name: string): Promise<string | null> {
-    const key = name.trim().toLowerCase()
-    if (!key) return null
-    const existing = byName.get(key)
-    if (existing) return existing
-    const person = await addPerson(teamId, name.trim())
-    addedPeople.push(person)
-    byName.set(key, person.id)
-    return person.id
-  }
-
-  for (const item of readLegacyAssignments()) {
-    let created: Assignment
-    try {
-      const personId = await personIdFor(item.assignedTo ?? '')
-      created = await createAssignment(teamId, {
-        projectName: item.projectName,
-        personIds: personId ? [personId] : [],
-        assignDate: item.assignDate,
-        deadline: item.deadline,
-        priority: item.priority,
-        tasks: item.tasks,
-        notes: item.notes?.trim() ?? '',
-      })
-    } catch {
-      remaining.push(item)
-      continue
-    }
-
-    if (item.completed) {
-      // If this fails the assignment still exists (as open), so it must not be retried as a new import.
-      created = await updateAssignment(teamId, created.id, { completed: true }).catch(() => created)
-    }
-
-    imported.push(created)
-    done.push(item)
-  }
-
-  writeKey(BACKUP_KEY, [...readKey(BACKUP_KEY), ...done])
-  writeKey(LEGACY_KEY, remaining)
-
-  return { imported, addedPeople, failed: remaining.length }
+export async function importLegacyAssignments(teamId:string,people:Person[],entries:LegacyEntry[]){
+ const imported:Assignment[]=[],addedPeople:Person[]=[],remaining:LegacyEntry[]=[],failures:string[]=[]
+ const names=new Map(people.map(p=>[p.name.trim().toLowerCase(),p.id]))
+ let storageWarning=false
+ for(const row of entries){
+   try{
+     const name=row.assignedTo?.trim()??''
+     const key=name.toLowerCase()
+     let id=names.get(key)
+     if(name&&!id){
+       let person:Person|undefined
+       try{person=await addPerson(teamId,name)}catch(err){
+         if(!(err instanceof ApiError&&err.status===409))throw err
+         person=(await listPeople(teamId)).find(p=>p.name.toLowerCase()===key)
+         if(!person)throw err
+       }
+       id=person.id;names.set(key,id);addedPeople.push(person)
+     }
+     const saved=await createAssignment(teamId,{
+       sourceKey:'legacy:'+row.id,projectName:row.projectName,personIds:id?[id]:[],assignDate:row.assignDate,
+       deadline:row.deadline,priority:row.priority,tasks:row.tasks,notes:(row.notes??row.description??'').trim(),completed:row.completed??false
+     })
+     imported.push(saved)
+     // Originals remain readable by the old tracker. The server also deduplicates if this write fails.
+     try{localStorage.setItem(marker(row.id),teamId)}catch{storageWarning=true}
+   }catch(err){
+     remaining.push(row)
+     failures.push(row.projectName+' — '+errorMessage(err))
+   }
+ }
+ return {imported,addedPeople,remaining,failures,storageWarning}
 }

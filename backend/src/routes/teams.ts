@@ -1,9 +1,9 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { authUsers } from "../db/auth-schema.js";
 import { db } from "../db/client.js";
-import { assignments, teamMembers, teams } from "../db/schema.js";
+import { assignments, invitations, teamMembers, teamPeople, teams } from "../db/schema.js";
 import { getRole, listTeamsForUser, MANAGERS, requireRole } from "../lib/team-access.js";
 import { currentUser } from "../middleware/auth.js";
 import { HttpError } from "../middleware/errors.js";
@@ -14,6 +14,8 @@ const teamParams = z.object({ teamId: z.uuid() });
 const memberParams = teamParams.extend({ userId: z.uuid() });
 
 const teamBody = z.object({ name: z.string().trim().min(1).max(120) });
+const zone=z.string().max(80).refine(zone=>zone==="UTC"||Intl.supportedValuesOf("timeZone").includes(zone),"Choose a valid team time zone");
+const teamSettings=teamBody.extend({timeZone:zone.optional()});
 const assignableRole = z.enum(["manager", "member"]);
 const addMemberBody = z.object({
   email: z.email().transform((email) => email.toLowerCase()),
@@ -29,10 +31,10 @@ teamsRouter.get("/", async (req, res) => {
 
 teamsRouter.post("/", async (req, res) => {
   const user = currentUser(req);
-  const { name } = teamBody.parse(req.body);
+  const { name,timeZone } = teamSettings.parse(req.body);
 
   const team = await db.transaction(async (tx) => {
-    const [created] = await tx.insert(teams).values({ name }).returning();
+    const [created] = await tx.insert(teams).values({ name,timeZone }).returning();
     await tx.insert(teamMembers).values({ teamId: created.id, userId: user.id, role: "owner" });
     return created;
   });
@@ -44,9 +46,9 @@ teamsRouter.patch("/:teamId", async (req, res) => {
   const user = currentUser(req);
   const { teamId } = teamParams.parse(req.params);
   const role = await requireRole(teamId, user.id, ["owner"]);
-  const { name } = teamBody.parse(req.body);
+  const settings = teamSettings.parse(req.body);
 
-  const [team] = await db.update(teams).set({ name }).where(eq(teams.id, teamId)).returning();
+  const [team] = await db.update(teams).set(settings).where(eq(teams.id, teamId)).returning();
   res.json({ ...team, role });
 });
 
@@ -67,6 +69,7 @@ teamsRouter.get("/:teamId/members", async (req, res) => {
   const members = await db
     .select({
       userId: teamMembers.userId,
+      personId: teamMembers.personId,
       name: authUsers.name,
       email: authUsers.email,
       image: authUsers.image,
@@ -135,10 +138,11 @@ teamsRouter.patch("/:teamId/members/:userId", async (req, res) => {
     throw new HttpError(400, "The owner's role can't be changed");
   }
 
-  await db
+  const [updated] = await db
     .update(teamMembers)
     .set({ role })
-    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId), eq(teamMembers.role,targetRole))).returning();
+  if(!updated) throw new HttpError(409,"Access has changed. Refresh the team.");
 
   res.json({ userId, role });
 });
@@ -165,9 +169,10 @@ teamsRouter.delete("/:teamId/members/:userId", async (req, res) => {
   }
 
   await db.transaction(async (tx) => {
-    await tx
+    const [removed]=await tx
       .delete(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId),eq(teamMembers.role,targetRole))).returning();
+    if(!removed) throw new HttpError(409,"Access has changed. Refresh the team.");
     await tx
       .update(assignments)
       .set({ assigneeId: null })
@@ -175,6 +180,80 @@ teamsRouter.delete("/:teamId/members/:userId", async (req, res) => {
   });
 
   res.status(204).end();
+});
+
+teamsRouter.post("/:teamId/transfer",async (req,res)=>{
+  const {teamId}=teamParams.parse(req.params);
+  const {userId}=z.object({userId:z.uuid()}).parse(req.body);
+  const actor=currentUser(req).id;
+  await requireRole(teamId,actor,["owner"]);
+  if(actor===userId)throw new HttpError(400,"Choose another account");
+  await db.transaction(async tx=>{
+    const [previous]=await tx.update(teamMembers).set({role:"manager"})
+      .where(and(eq(teamMembers.teamId,teamId),eq(teamMembers.userId,actor),eq(teamMembers.role,"owner"))).returning();
+    if(!previous)throw new HttpError(409,"Ownership changed. Refresh your team.");
+    const [next]=await tx.update(teamMembers).set({role:"owner"})
+      .where(and(eq(teamMembers.teamId,teamId),eq(teamMembers.userId,userId))).returning();
+    if(!next)throw new HttpError(404,"Choose a current member");
+  });
+  res.status(204).end();
+});
+
+teamsRouter.patch("/:teamId/members/:userId/person",async(req,res)=>{
+  const {teamId,userId}=memberParams.parse(req.params);
+  await requireRole(teamId,currentUser(req).id,["owner"]);
+  const {personId}=z.object({personId:z.uuid().nullable()}).parse(req.body);
+  await db.transaction(async tx=>{
+    if(personId){
+      const [person]=await tx.select().from(teamPeople).where(and(eq(teamPeople.id,personId),eq(teamPeople.teamId,teamId))).for("update");
+      if(!person)throw new HttpError(400,"Choose an assignee from this team");
+      const [linked]=await tx.select().from(teamMembers).where(eq(teamMembers.personId,personId));
+      if(linked && linked.userId!==userId)throw new HttpError(409,"Already linked to another account");
+    }
+    const [updated]=await tx.update(teamMembers).set({personId})
+      .where(and(eq(teamMembers.teamId,teamId),eq(teamMembers.userId,userId))).returning();
+    if(!updated)throw new HttpError(404,"Member not found");
+  });
+  res.status(204).end();
+});
+
+teamsRouter.get("/:teamId/invitations",async(req,res)=>{
+  const {teamId}=teamParams.parse(req.params);
+  await requireRole(teamId,currentUser(req).id,MANAGERS);
+  res.json(await db.select().from(invitations).where(and(eq(invitations.teamId,teamId),gt(invitations.expiresAt,new Date()))));
+});
+
+teamsRouter.post("/:teamId/invitations",async(req,res)=>{
+  const {teamId}=teamParams.parse(req.params);
+  await requireRole(teamId,currentUser(req).id,MANAGERS);
+  const email=z.email().parse(req.body?.email).toLowerCase();
+  const expiresAt=new Date(Date.now()+7*86400000);
+  const [invite]=await db.insert(invitations).values({teamId,email,expiresAt}).onConflictDoUpdate({
+    target:[invitations.teamId,invitations.email], set:{id:sql`gen_random_uuid()`,expiresAt}
+  }).returning();
+  res.status(201).json(invite);
+});
+
+teamsRouter.delete("/:teamId/invitations/:id",async(req,res)=>{
+  const {teamId,id}=teamParams.extend({id:z.uuid()}).parse(req.params);
+  await requireRole(teamId,currentUser(req).id,MANAGERS);
+  await db.delete(invitations).where(and(eq(invitations.teamId,teamId),eq(invitations.id,id)));
+  res.status(204).end();
+});
+
+teamsRouter.post("/invitations/:id/accept",async(req,res)=>{
+  const id=z.uuid().parse(req.params.id);
+  const user=currentUser(req);
+  const teamId=await db.transaction(async tx=>{
+    const [account]=await tx.select({email:authUsers.email}).from(authUsers).where(eq(authUsers.id,user.id));
+    if(!account)throw new HttpError(401,"Sign in again");
+    const [invite]=await tx.delete(invitations).where(and(eq(invitations.id,id),
+      eq(invitations.email,account.email.toLowerCase()),gt(invitations.expiresAt,new Date()))).returning();
+    if(!invite)throw new HttpError(404,"This invitation expired, was revoked or belongs to another email.");
+    await tx.insert(teamMembers).values({teamId:invite.teamId,userId:user.id,role:"member"}).onConflictDoNothing();
+    return invite.teamId;
+  });
+  res.json({teamId});
 });
 
 teamsRouter.use("/:teamId/assignments", assignmentsRouter);

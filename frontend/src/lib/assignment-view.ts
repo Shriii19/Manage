@@ -3,9 +3,13 @@ import type { Assignment, Priority } from './api.ts'
 export type StatusFilter = 'all' | 'open' | 'overdue' | 'completed'
 export type SortOrder = 'deadline' | 'newest' | 'priority' | 'name'
 
-export function todayYmd(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+export function todayYmd(timeZone='UTC',now=new Date()):string{
+ return new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
+}
+export type DueFilter='any'|'today'|'week'
+export function dueMatches(item:Assignment,due:DueFilter,today:string){
+ const days=daysUntil(item.deadline,today)
+ return due==='any'||(!item.completedAt&&days>=0&&days<(due==='today'?1:7))
 }
 
 export function getStatus(item: Assignment, today = todayYmd()): Exclude<StatusFilter, 'all'> {
@@ -36,7 +40,7 @@ export function filterAssignments(assignments: Assignment[], { search, status, a
   const priorities: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 }
   return assignments.filter((item) =>
     (status === 'all' || getStatus(item, today) === status) &&
-    (!assigneeId || item.assignees.some((person) => person.id === assigneeId)) &&
+    (!assigneeId || (assigneeId==='unassigned'?item.assignees.length===0:item.assignees.some((person) => person.id === assigneeId))) &&
     (priority === 'all' || item.priority === priority) &&
     (!needle || [item.projectName, item.notes, ...item.tasks, ...item.assignees.map((person) => person.name)].join(' ').toLocaleLowerCase().includes(needle)),
   ).sort((a, b) => {

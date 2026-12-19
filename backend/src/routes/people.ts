@@ -1,8 +1,8 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db/client.js";
-import { teamPeople } from "../db/schema.js";
+import { assignmentEvents, assignmentPeople, assignments, teamPeople } from "../db/schema.js";
 import { MANAGERS, requireRole } from "../lib/team-access.js";
 import { currentUser } from "../middleware/auth.js";
 import { HttpError } from "../middleware/errors.js";
@@ -53,14 +53,18 @@ peopleRouter.delete("/:personId", async (req, res) => {
   const { teamId, personId } = personParams.parse(req.params);
   await requireRole(teamId, user.id, MANAGERS);
 
-  // Assignments pointing at this person become unassigned (FK is ON DELETE SET NULL).
-  const deleted = await db
-    .delete(teamPeople)
-    .where(and(eq(teamPeople.teamId, teamId), eq(teamPeople.id, personId)))
-    .returning({ id: teamPeople.id });
-
-  if (deleted.length === 0) {
-    throw new HttpError(404, "Person not found");
-  }
+  await db.transaction(async tx=>{
+    const [person]=await tx.select().from(teamPeople)
+      .where(and(eq(teamPeople.teamId,teamId),eq(teamPeople.id,personId))).for("update");
+    if(!person)throw new HttpError(404,"Person not found");
+    const affected=await tx.update(assignments).set({revision:sql`${assignments.revision}+1`})
+      .where(and(eq(assignments.teamId,teamId),inArray(assignments.id,
+        tx.select({id:assignmentPeople.assignmentId}).from(assignmentPeople).where(eq(assignmentPeople.personId,personId)))))
+      .returning({id:assignments.id});
+    if(affected.length)await tx.insert(assignmentEvents).values(affected.map(row=>({
+      assignmentId:row.id,actorId:user.id,action:"Removed assignee",fields:[person.name]
+    })));
+    await tx.delete(teamPeople).where(eq(teamPeople.id,personId));
+  });
   res.status(204).end();
 });
