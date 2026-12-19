@@ -3,6 +3,7 @@ import {
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -29,8 +30,16 @@ const timestamps = {
 export const teams = pgTable("teams", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  timeZone: text("time_zone").default("UTC").notNull(),
   ...timestamps,
 });
+
+export const invitations = pgTable("team_invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  teamId: uuid("team_id").notNull().references(() => teams.id, {onDelete:"cascade"}),
+  email: text("email").notNull(),
+  expiresAt: timestamp("expires_at", {withTimezone:true}).notNull(),
+}, t=>[uniqueIndex("team_invites_email_idx").on(t.teamId,t.email)]);
 
 export const teamMembers = pgTable(
   "team_members",
@@ -42,6 +51,7 @@ export const teamMembers = pgTable(
       .notNull()
       .references(() => authUsers.id, { onDelete: "cascade" }),
     role: teamRole("role").notNull().default("member"),
+    personId: uuid("person_id").references(() => teamPeople.id, { onDelete: "set null" }).unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
@@ -69,6 +79,9 @@ export const assignments = pgTable(
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
     projectName: text("project_name").notNull(),
+    revision: integer("revision").default(1).notNull(),
+    sourceKey: text("source_key"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     // Legacy single-assignee columns, superseded by assignment_people; kept so old data isn't dropped.
     assigneeId: uuid("assignee_id").references(() => authUsers.id, { onDelete: "set null" }),
     personId: uuid("person_id").references(() => teamPeople.id, { onDelete: "set null" }),
@@ -83,11 +96,21 @@ export const assignments = pgTable(
   },
   (t) => [
     index("assignments_team_deadline_idx").on(t.teamId, t.deadline),
+    uniqueIndex("assignments_team_source_idx").on(t.teamId, t.sourceKey),
     index("assignments_assignee_idx").on(t.assigneeId),
     index("assignments_person_idx").on(t.personId),
     check("assignments_deadline_after_assign_date", sql`${t.deadline} >= ${t.assignDate}`),
   ],
 );
+
+export const assignmentEvents = pgTable("assignment_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  assignmentId: uuid("assignment_id").notNull().references(() => assignments.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").references(() => authUsers.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  fields: text("fields").array().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("events_assignment_idx").on(t.assignmentId, t.createdAt)]);
 
 /** Who an assignment is assigned to; an assignment can have several people. */
 export const assignmentPeople = pgTable(
