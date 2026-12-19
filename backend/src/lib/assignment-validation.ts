@@ -20,8 +20,10 @@ const personIds = z
   .transform((values) => [...new Set(values)]);
 
 export const createAssignmentBodySchema = z
-  .object({
+  .strictObject({
     projectName,
+    sourceKey: z.string().trim().min(1).max(240).optional(),
+    completed: z.boolean().optional(),
     personIds: personIds.default([]),
     assignDate: isoDate,
     deadline: isoDate,
@@ -44,12 +46,15 @@ export const updateAssignmentBodySchema = z
     tasks,
     notes,
     completed: z.boolean(),
+    archived: z.boolean(),
   })
-  .partial();
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, "No changes provided");
 
-export const assignmentListQuerySchema = z.object({
+export const assignmentListQuerySchema = z.strictObject({
   status: z.enum(["open", "overdue", "completed"]).optional(),
   personId: z.uuid().optional(),
+  archived: z.enum(["true", "false"]).optional(),
 });
 
 export type AssignmentListQuery = z.infer<typeof assignmentListQuerySchema>;
