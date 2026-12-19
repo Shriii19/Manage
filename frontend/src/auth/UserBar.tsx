@@ -36,8 +36,8 @@ export function UserBar({ user }: UserBarProps) {
 
   return (
     <header className="user-bar">
-      <a className="app-brand" href="/" aria-label="Manage home"><span className="brand-mark">m<span>.</span></span><strong>manage<span>.</span></strong></a>
-      <span className="topbar-label">A little structure. A lot of possibility.</span>
+      <a className="app-brand" href="/"><span className="brand-mark" aria-hidden="true">m.</span><strong>manage.</strong></a>
+      {import.meta.env.DEV && import.meta.env.MODE==='preview' && <span className="preview-label">Local preview · Temporary data</span>}
       <div className="user-bar-actions">
         {error && <span className="error" role="alert">{error}</span>}
         <div className="user-bar-identity">
