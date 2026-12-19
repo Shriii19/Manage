@@ -1,6 +1,5 @@
 import type { Request, RequestHandler } from "express";
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from "jose";
-import { env } from "../env.js";
 import { HttpError } from "./errors.js";
 
 export type AuthUser = {
@@ -17,11 +16,12 @@ declare global {
   }
 }
 
-const jwks = createRemoteJWKSet(new URL(`${env.NEON_AUTH_URL}/.well-known/jwks.json`));
+export function createAuthMiddleware(authUrl:string):RequestHandler{
+const jwks = createRemoteJWKSet(new URL(`${authUrl}/.well-known/jwks.json`));
 // Neon Auth issues tokens with iss/aud set to the origin of the auth URL, not the full path.
-const issuer = new URL(env.NEON_AUTH_URL).origin;
+const issuer = new URL(authUrl).origin;
 
-export const requireAuth: RequestHandler = async (req, _res, next) => {
+return async (req, _res, next) => {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
     throw new HttpError(401, "Missing bearer token");
@@ -56,6 +56,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
 
   next();
 };
+}
 
 export function currentUser(req: Request): AuthUser {
   if (!req.user) {

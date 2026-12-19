@@ -1,224 +1,91 @@
-import { useState, type FormEvent } from 'react'
-import { errorMessage } from '../lib/api.ts'
-import { authClient } from '../lib/auth-client.ts'
-import { Icon } from '../components/Icon.tsx'
-import '../App.css'
+import {useState,type FormEvent} from 'react'
+import {errorMessage} from '../lib/api.ts'
+import {authClient} from '../lib/auth-client.ts'
+import {Icon} from '../components/Icon.tsx'
 import './auth.css'
 
-type Mode = 'sign-in' | 'sign-up'
+const titles={'sign-in':'Welcome back','sign-up':'Create your account',forgot:'Reset your password',reset:'Choose a new password',verify:'Verify your email'}
+type Mode=keyof typeof titles
+const actions={'sign-in':'Sign in','sign-up':'Create account',forgot:'Send reset code',reset:'Update password',verify:'Verify email'}
 
-export function AuthPage() {
-  const [mode, setMode] = useState<Mode>('sign-in')
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [passwordVisible, setPasswordVisible] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const isSignUp = mode === 'sign-up'
-
-  function switchMode(next: Mode) {
-    setMode(next)
-    setError('')
-    setNotice('')
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    setBusy(true)
-
-    try {
-      if (isSignUp) {
-        const { data, error } = await authClient.signUp.email({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-        })
-        if (error) {
-          setError(error.message ?? 'Could not create your account.')
-          return
-        }
-        // No session token means Neon Auth is waiting on email verification.
-        if (!data?.token) {
-          setMode('sign-in')
-          setNotice('Account created. Check your inbox to verify your email, then sign in.')
-        }
-      } else {
-        const { error } = await authClient.signIn.email({ email: email.trim(), password })
-        if (error) {
-          setError(error.message ?? 'Could not sign in.')
-        }
-      }
-    } catch (err) {
-      setError(errorMessage(err, isSignUp ? 'Could not create your account.' : 'Could not sign in.'))
-    } finally {
-      setBusy(false)
+export function AuthPage(){
+ const [mode,setMode]=useState<Mode>('sign-in')
+ const [name,setName]=useState('')
+ const [email,setEmail]=useState('')
+ const [password,setPassword]=useState('')
+ const [otp,setOtp]=useState('')
+ const [visible,setVisible]=useState(false)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const [notice,setNotice]=useState('')
+ const signIn=mode==='sign-in',register=mode==='sign-up'
+ const needsCode=mode==='reset'||mode==='verify'
+ function change(next:Mode,message=''){
+  setMode(next);setError('');setNotice(message);setPassword('');setOtp('');setVisible(false)
+ }
+ async function run(action:()=>Promise<void>){
+  setBusy(true);setNotice('');setError('')
+  try{await action()}catch(err){setError(errorMessage(err,'Please try again.'))}finally{setBusy(false)}
+ }
+ function check(result:{error?:{message?:string}|null}){
+  if(result.error) throw new Error(result.error.message||'Please try again.')
+ }
+ const address=email.trim()
+ async function sendCode(type:'verify'|'reset'){
+   if(!address){setError('Enter your email address first.');return}
+   if(type==='verify')check(await authClient.emailOtp.sendVerificationOtp({email:address,type:'email-verification'}))
+   else check(await authClient.emailOtp.requestPasswordReset({email:address}))
+   change(type,'Check your inbox for a verification code.')
+ }
+ function submit(event:FormEvent){
+   event.preventDefault()
+   void run(async()=>{
+    if(register){
+      if(!name.trim())throw new Error('Enter your full name.')
+      const result=await authClient.signUp.email({name:name.trim(),email:address,password})
+      check(result)
+      if(!result.data?.token)change('verify','Check your inbox. Enter the code below or follow the verification link.')
+    }else if(signIn)check(await authClient.signIn.email({email:address,password}))
+    else if(mode==='forgot')await sendCode('reset')
+    else if(mode==='reset'){
+      check(await authClient.emailOtp.resetPassword({email:address,otp:otp.trim(),password}))
+      change('sign-in','Password updated. Sign in with your new password.')
+    }else{
+      check(await authClient.emailOtp.verifyEmail({email:address,otp:otp.trim()}))
+      change('sign-in','Email verified. You can sign in.')
     }
-  }
-
-  async function handleGoogle() {
-    setError('')
-    setBusy(true)
-    try {
-      const { error } = await authClient.signIn.social({
-        provider: 'google',
-        callbackURL: window.location.origin,
-      })
-      if (error) {
-        setError(error.message ?? 'Google sign-in failed.')
-        setBusy(false)
-      }
-    } catch (err) {
-      setError(errorMessage(err, 'Google sign-in failed.'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <main className="auth-screen">
-      <section className="auth-layout">
-        <aside className="auth-intro">
-          <p className="auth-brand"><span className="brand-mark">M</span> Manage</p>
-          <div>
-            <p className="kicker">Project Assignment Tracker</p>
-            <h1>Good work starts with a clear plan.</h1>
-            <p className="auth-intro-copy">
-              Bring your team and its next steps together in one focused workspace.
-            </p>
-          </div>
-          <p className="auth-footnote">A calmer way to keep work moving.</p>
-        </aside>
-
-        <section className="panel auth-panel">
-          <header>
-            <p className="kicker">{isSignUp ? 'Get started' : 'Your workspace'}</p>
-            <h2>{isSignUp ? 'Create your account' : 'Welcome back'}</h2>
-            <p className="subtitle">
-              {isSignUp
-                ? 'Create an account to start assigning work.'
-                : "Sign in to see your team's assignments."}
-            </p>
-          </header>
-
-          {!isSignUp && (
-            <aside className="demo-access" aria-label="Demo account credentials">
-              <div>
-                <p className="demo-label">Demo access</p>
-                <p className="demo-credentials"><span>test@manage</span><span>1234</span></p>
-              </div>
-              <button
-                className="demo-fill"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEmail('test@manage')
-                  setPassword('1234')
-                }}
-              >
-                Use demo
-              </button>
-            </aside>
-          )}
-
-          <button className="btn btn-secondary btn-google" type="button" onClick={handleGoogle} disabled={busy}>
-            <GoogleIcon />
-            Continue with Google
-          </button>
-
-          <div className="auth-divider">
-            <span>or use email</span>
-          </div>
-
-          <form className="form" onSubmit={handleSubmit}>
-            {isSignUp && (
-            <label className="field">
-              <span>Full Name</span>
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="name"
-                placeholder="Jane Doe"
-                required
-                disabled={busy}
-              />
-            </label>
-            )}
-
-            <label className="field">
-              <span>Email</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                placeholder="you@company.com"
-                required
-                disabled={busy}
-              />
-            </label>
-
-            <label className="field">
-              <span>Password</span>
-              <span className="password-field">
-                <input
-                  type={passwordVisible ? 'text' : 'password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                  minLength={isSignUp ? 8 : undefined}
-                  maxLength={128}
-                  placeholder={isSignUp ? 'At least 8 characters' : ''}
-                  required
-                  disabled={busy}
-                />
-                <button
-                  className="icon-button password-toggle"
-                  type="button"
-                  disabled={busy}
-                  aria-label={passwordVisible ? 'Hide password' : 'Show password'}
-                  aria-pressed={passwordVisible}
-                  onClick={() => setPasswordVisible((visible) => !visible)}
-                >
-                  <Icon name={passwordVisible ? 'eyeOff' : 'eye'} size={18} />
-                </button>
-              </span>
-            </label>
-
-            <p className="error" role="alert" aria-live="polite">
-              {error}
-            </p>
-            {notice && (
-              <p className="auth-notice" role="status">
-                {notice}
-              </p>
-            )}
-
-            <button className="btn btn-primary" type="submit" disabled={busy}>
-              {busy ? 'Please wait…' : isSignUp ? 'Create Account' : 'Sign In'}
-            </button>
-          </form>
-
-          <p className="auth-switch">
-            {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
-            <button
-              type="button"
-              className="link-button"
-              disabled={busy}
-              onClick={() => switchMode(isSignUp ? 'sign-in' : 'sign-up')}
-            >
-              {isSignUp ? 'Sign in' : 'Create an account'}
-            </button>
-          </p>
-        </section>
-      </section>
-    </main>
-  )
+   })
+ }
+ return <main className="auth-screen"><div className="auth-layout">
+ <aside className="auth-intro">
+   <div className="app-brand"><span className="brand-mark" aria-hidden="true">m.</span><strong>manage.</strong></div>
+   <h1>Keep your team on the same page.</h1>
+   <p>Assign work, track deadlines and see what needs attention.</p>
+ </aside>
+ <section className="panel auth-panel">
+ <h2>{titles[mode]}</h2>
+ {(register||signIn)&&<>
+ <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>void run(async()=>check(await authClient.signIn.social({provider:'google',callbackURL:window.location.origin})))}><GoogleIcon/> Continue with Google</button>
+ <div className="auth-divider">or use email</div></>}
+ <form className="form" onSubmit={submit} onChange={()=>setError('')}>
+ {register&&<label className="field">Full name<input value={name} onChange={e=>setName(e.target.value)} autoComplete="name" required disabled={busy}/></label>}
+ <label className="field">Email<input value={email} type="email" placeholder="you@company.com" onChange={e=>setEmail(e.target.value)} autoComplete="email" required disabled={busy}/></label>
+ {needsCode&&<label className="field">Verification code<input value={otp} onChange={e=>setOtp(e.target.value)} autoComplete="one-time-code" inputMode="numeric" required disabled={busy}/></label>}
+ {(register||signIn||mode==='reset')&&<div className="field">
+ <label htmlFor="password">{mode==='reset'?'New password':'Password'}</label>
+ <div className="password-field"><input id="password" value={password} onChange={e=>setPassword(e.target.value)} type={visible?'text':'password'} required disabled={busy} minLength={signIn?undefined:8} maxLength={128} autoComplete={signIn?'current-password':'new-password'} placeholder={signIn?'':'At least 8 characters'}/>
+ <button className="icon-button password-toggle" type="button" aria-label={visible?'Hide password':'Show password'} aria-pressed={visible} disabled={busy} onClick={()=>setVisible(!visible)}><Icon name={visible?'eyeOff':'eye'}/></button>
+ </div></div>}
+ {signIn&&<button type="button" disabled={busy} className="text-button" onClick={()=>change('forgot')}>Forgot password?</button>}
+ {error&&<p role="alert" className="error">{error}</p>}
+ {notice&&<p role="status" className="notice">{notice}</p>}
+ <button className="btn btn-primary" disabled={busy}>{busy?'Please wait…':actions[mode]}</button>
+ </form>
+ <div className="auth-switch">
+ {signIn?<button className="text-button" disabled={busy} onClick={()=>change('sign-up')}>Create an account</button>:<button className="text-button" disabled={busy} onClick={()=>change('sign-in')}>Back to sign in</button>}
+ {(needsCode||signIn)&&<button className="text-button" disabled={busy} onClick={()=>void run(()=>sendCode(mode==='reset'?'reset':'verify'))}>{signIn?'Verify email':'Resend code'}</button>}
+ </div></section></div></main>
 }
-
 function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
