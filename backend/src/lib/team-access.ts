@@ -11,6 +11,8 @@ export function listTeamsForUser(userId: string) {
       id: teams.id,
       name: teams.name,
       role: teamMembers.role,
+      personId: teamMembers.personId,
+      timeZone: teams.timeZone,
       createdAt: teams.createdAt,
     })
     .from(teamMembers)
