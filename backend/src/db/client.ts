@@ -1,10 +1,17 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { env } from "../env.js";
 import * as schema from "./schema.js";
 
-const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
+export function connectDatabase(connectionString: string) {
+  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 10000 });
+  return drizzle({ client: pool, schema });
+}
 
-export const db = drizzle({ client: pool, schema });
+export type Database = ReturnType<typeof connectDatabase>;
+export let db: Database;
 
-export type Database = typeof db;
+// Both entry points bind once, before mounting the routers. The local preview uses in-memory SQL.
+export function initializeDatabase(database: Database) {
+  if (db) throw new Error("Database already initialized");
+  db = database;
+}
