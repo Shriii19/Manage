@@ -1,185 +1,188 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import './App.css'
-import { deleteAssignment, errorMessage, getMe, listAssignments, listPeople, updateAssignment, type Assignment, type Person, type Priority, type Team } from './lib/api.ts'
-import { filterAssignments, getStatus, todayYmd, type SortOrder, type StatusFilter } from './lib/assignment-view.ts'
-import { AssignmentCard } from './components/AssignmentCard.tsx'
-import { AssignmentForm } from './components/AssignmentForm.tsx'
-import { Icon, type IconName } from './components/Icon.tsx'
-import { Modal } from './components/Modal.tsx'
-import { LegacyImportBanner } from './team/LegacyImportBanner.tsx'
-import { TeamBar } from './team/TeamBar.tsx'
+import {useState,useEffect,useMemo} from 'react'
+import {acceptInvite,deleteAssignment,errorMessage,getMe,listAssignments,listPeople,updateAssignment,type Assignment,type Team,type Person,type Priority} from './lib/api.ts'
+import {dueMatches,filterAssignments,getStatus,todayYmd,type DueFilter,type SortOrder,type StatusFilter} from './lib/assignment-view.ts'
+import {preference,remember,mergeById,exportCsv} from './lib/workspace.ts'
+import {AssignmentCard,AssignmentDetails} from './components/AssignmentCard.tsx'
+import {AssignmentForm} from './components/AssignmentForm.tsx'
+import {Modal} from './components/Modal.tsx'
+import {Icon} from './components/Icon.tsx'
+import {TeamBar} from './team/TeamBar.tsx'
+import {LegacyImportBanner} from './team/LegacyImportBanner.tsx'
 
-type LoadState = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string }
-const ACTIVE_TEAM_KEY = 'project-assignments-active-team'
-const FILTERS: Array<{ value: StatusFilter; label: string; icon: IconName }> = [
-  { value: 'all', label: 'All assignments', icon: 'grid' },
-  { value: 'open', label: 'Open', icon: 'clock' },
-  { value: 'overdue', label: 'Overdue', icon: 'alert' },
-  { value: 'completed', label: 'Completed', icon: 'circleCheck' },
-]
+const filters=['all','open','overdue','today','completed'] as const
+const labels={all:'All',open:'On track',overdue:'Overdue',today:'Today',completed:'Done'}
+const statuses: Record<string,string>={all:'All assignments',open:'Unfinished and due today or later',overdue:'Unfinished and overdue',today:'Unfinished and due today',completed:'Completed'}
+const sorts={deadline:'Deadline first',priority:'Priority first',newest:'Newest first',name:'Project A–Z'}
+type View='grid'|'list'
 
-function App() {
-  const [teams, setTeams] = useState<Team[]>([])
-  const [sessionState, setSessionState] = useState<LoadState>({ state: 'loading' })
-  const [sessionKey, setSessionKey] = useState(0)
-  const [activeTeamId, setActiveTeamId] = useState<string | null>(null)
-  const activeTeamRef = useRef<string | null>(null)
-  const [people, setPeople] = useState<Person[]>([])
-  const [assignments, setAssignments] = useState<Assignment[]>([])
-  const [teamState, setTeamState] = useState<LoadState>({ state: 'loading' })
-  const [reloadKey, setReloadKey] = useState(0)
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [search, setSearch] = useState('')
-  const [assigneeFilter, setAssigneeFilter] = useState('')
-  const [priority, setPriority] = useState<Priority | 'all'>('all')
-  const [sort, setSort] = useState<SortOrder>('deadline')
-  const [view, setView] = useState<'grid' | 'list'>('grid')
-  const [editor, setEditor] = useState<{ assignment: Assignment | null } | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<Assignment | null>(null)
-  const [actionError, setActionError] = useState('')
-  const [pendingIds, setPendingIds] = useState<string[]>([])
-  const [notice, setNotice] = useState('')
-  const [today, setToday] = useState(todayYmd)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(todayYmd()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(''), 4500)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-
-  useEffect(() => {
-    let cancelled = false
-    getMe().then((me) => {
-      if (cancelled) return
-      const saved = localStorage.getItem(ACTIVE_TEAM_KEY)
-      const teamId = me.teams.find((team) => team.id === saved)?.id ?? me.teams[0]?.id ?? null
-      setTeams(me.teams)
-      activeTeamRef.current = teamId
-      setActiveTeamId(teamId)
-      setSessionState({ state: 'ready' })
-    }).catch((err: unknown) => {
-      if (!cancelled) setSessionState({ state: 'error', message: errorMessage(err, 'Could not load your workspace.') })
-    })
-    return () => { cancelled = true }
-  }, [sessionKey])
-
-  useEffect(() => {
-    if (!activeTeamId) return
-    let cancelled = false
-    Promise.all([listPeople(activeTeamId), listAssignments(activeTeamId)]).then(([nextPeople, nextAssignments]) => {
-      if (cancelled) return
-      setPeople(nextPeople)
-      setAssignments(nextAssignments)
-      setTeamState({ state: 'ready' })
-    }).catch((err: unknown) => {
-      if (!cancelled) setTeamState({ state: 'error', message: errorMessage(err) })
-    })
-    return () => { cancelled = true }
-  }, [activeTeamId, reloadKey])
-
-  const activeTeam = teams.find((team) => team.id === activeTeamId) ?? null
-  const canManage = activeTeam?.role === 'owner' || activeTeam?.role === 'manager'
-  const teamReady = teamState.state === 'ready'
-  const filtered = useMemo(() => filterAssignments(assignments, { search, status: statusFilter, assigneeId: assigneeFilter, priority, sort, today }), [assignments, search, statusFilter, assigneeFilter, priority, sort, today])
-  const stats = useMemo(() => {
-    const counts = { all: assignments.length, open: 0, overdue: 0, completed: 0 }
-    assignments.forEach((item) => { counts[getStatus(item, today)]++ })
-    return counts
-  }, [assignments, today])
-  const completionRate = stats.all ? Math.round(stats.completed / stats.all * 100) : 0
-  const hasFilters = Boolean(search.trim()) || assigneeFilter !== '' || priority !== 'all' || statusFilter !== 'all'
-
-  function clearFilters() { setSearch(''); setAssigneeFilter(''); setPriority('all'); setStatusFilter('all') }
-
-  function selectTeam(teamId: string | null) {
-    if (teamId === activeTeamRef.current) return
-    activeTeamRef.current = teamId
-    if (teamId) localStorage.setItem(ACTIVE_TEAM_KEY, teamId)
-    else localStorage.removeItem(ACTIVE_TEAM_KEY)
-    setActiveTeamId(teamId)
-    setTeamState({ state: 'loading' })
-    setPeople([])
-    setAssignments([])
-    setEditor(null)
-    setDeleteTarget(null)
-    setActionError('')
-    setNotice('')
-    clearFilters()
-  }
-
-  function retryTeam() { setTeamState({ state: 'loading' }); setReloadKey((key) => key + 1) }
-
-  async function runAction(item: Assignment, action: () => Promise<void>) {
-    setActionError('')
-    setPendingIds((previous) => [...previous, item.id])
-    try { await action() } catch (err) {
-      if (activeTeamRef.current === item.teamId) setActionError(errorMessage(err))
-    } finally { setPendingIds((previous) => previous.filter((id) => id !== item.id)) }
-  }
-
-  function toggleCompleted(item: Assignment) {
-    void runAction(item, async () => {
-      const updated = await updateAssignment(item.teamId, item.id, { completed: !item.completedAt })
-      if (activeTeamRef.current !== item.teamId) return
-      setAssignments((previous) => previous.map((value) => value.id === item.id ? updated : value))
-      setNotice(item.completedAt ? 'Assignment reopened.' : 'Assignment completed. Nice work!')
-    })
-  }
-
-  function confirmDelete(item: Assignment) {
-    void runAction(item, async () => {
-      await deleteAssignment(item.teamId, item.id)
-      if (activeTeamRef.current !== item.teamId) return
-      setAssignments((previous) => previous.filter((value) => value.id !== item.id))
-      setDeleteTarget(null)
-      setNotice('Assignment deleted.')
-    })
-  }
-
-  if (sessionState.state === 'loading') return <div className="state-panel" role="status"><span className="loading-spinner" /><h2>Opening your workspace</h2><p>Getting your teams and assignments ready.</p></div>
-  if (sessionState.state === 'error') return <div className="state-panel"><Icon name="alert" size={32} /><h2>Let’s try that again</h2><p className="error" role="alert">{sessionState.message}</p><button className="btn btn-primary" onClick={() => { setSessionState({ state: 'loading' }); setSessionKey((key) => key + 1) }}>Retry connection</button></div>
-
-  return (
-    <div className="workspace">
-      <a className="skip-link" href="#assignments-main">Skip to assignments</a>
-      <aside className="sidebar" aria-label="Workspace sidebar">
-        <div className="sidebar-section"><p className="nav-label">Workspace</p><nav className="sidebar-nav" aria-label="Assignment views">{FILTERS.map((filter) => <button key={filter.value} className={`nav-item ${statusFilter === filter.value ? 'active' : ''}`} type="button" onClick={() => setStatusFilter(filter.value)} aria-current={statusFilter === filter.value ? 'page' : undefined}><Icon name={filter.icon} /><span>{filter.label}</span>{activeTeam && <span className={`nav-count ${filter.value === 'overdue' && stats.overdue ? 'nav-count-danger' : ''}`}>{teamReady ? stats[filter.value] : '–'}</span>}</button>)}</nav></div>
-        <TeamBar key={activeTeamId ?? 'no-team'} teams={teams} activeTeam={activeTeam} people={people} loading={!teamReady && Boolean(activeTeam)} onSelectTeam={selectTeam}
-          onTeamCreated={(team) => { setTeams((previous) => [...previous, team]); selectTeam(team.id) }}
-          onTeamDeleted={(teamId) => { const remaining = teams.filter((team) => team.id !== teamId); setTeams(remaining); selectTeam(remaining[0]?.id ?? null) }}
-          onPersonAdded={(person) => setPeople((previous) => [...previous, person].sort((a, b) => a.name.localeCompare(b.name)))}
-          onPersonRemoved={(personId) => { setPeople((previous) => previous.filter((person) => person.id !== personId)); setAssignments((previous) => previous.map((item) => ({ ...item, assignees: item.assignees.filter((person) => person.id !== personId) }))); setAssigneeFilter((previous) => previous === personId ? '' : previous) }} />
-        <div className="sidebar-footer"><span className="sidebar-footer-mark"><Icon name="check" size={15} /></span><div><strong>A little clarity, every day.</strong><p>Make room for your best work.</p></div></div>
-      </aside>
-
-      <main className="workspace-main" id="assignments-main" tabIndex={-1}>
-        <div className="breadcrumb">Workspace <Icon name="chevron" size={13} /><span>{activeTeam?.name ?? 'Get started'}</span></div>
-        <header className="page-header"><div><p className="kicker">Your work, in focus</p><h1>Assignments<span className="heading-dot">.</span></h1><p>Keep the whole picture clear. Move the important work forward.</p></div>{activeTeam && canManage && <button className="btn btn-primary new-assignment" type="button" onClick={() => setEditor({ assignment: null })} disabled={!teamReady}><Icon name="plus" />New assignment</button>}</header>
-
-        {!activeTeam ? <section className="empty-state welcome-state"><span className="empty-icon"><Icon name="users" size={30} /></span><p className="kicker">Better work, together</p><h2>Start with your team</h2><p>Create your first team in the sidebar, add the people you work with, and give your next project a clear plan.</p><div className="onboarding-steps"><span><b>1</b>Create a team</span><Icon name="arrow" size={15} /><span><b>2</b>Add people</span><Icon name="arrow" size={15} /><span><b>3</b>Assign work</span></div></section> : <>
-          <section className="stats-grid" aria-label="Team overview">{FILTERS.map((filter) => <button key={filter.value} className={`stat-card stat-${filter.value} ${statusFilter === filter.value ? 'stat-selected' : ''}`} type="button" onClick={() => setStatusFilter(filter.value)} aria-pressed={statusFilter === filter.value}><div className="stat-top"><span>{filter.value === 'all' ? 'Total assignments' : filter.label}</span><span className="stat-icon"><Icon name={filter.icon} size={17} /></span></div><strong>{teamReady ? stats[filter.value] : '–'}</strong><span className="stat-caption">{filter.value === 'all' ? 'Everything on your team’s plate' : filter.value === 'open' ? 'Not yet completed' : filter.value === 'overdue' ? 'A little attention goes a long way' : 'Work you can feel good about'}</span></button>)}</section>
-          {canManage && teamReady && <LegacyImportBanner key={activeTeam.id} team={activeTeam} people={people} onPeopleAdded={(added) => { if (activeTeamRef.current === activeTeam.id) setPeople((previous) => [...previous, ...added]) }} onImported={(imported) => { if (activeTeamRef.current === activeTeam.id) setAssignments((previous) => [...previous, ...imported]) }} />}
-          <section className="assignments-section" aria-label="Assignments">
-            <div className="section-heading"><div><h2>Your assignments <span className="count-badge">{teamReady ? stats.all : '–'}</span></h2><p>A shared plan. A clear next step.</p></div><div className="completion-summary"><div><span>Team progress</span><strong>{teamReady ? `${completionRate}%` : '–'}</strong></div><progress value={completionRate} max={100} aria-label="Team completion" /></div></div>
-            <div className="board-toolbar"><label className="search-field"><Icon name="search" size={18} /><span className="sr-only">Search assignments</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search projects, people, or tags…" /></label><div className="toolbar-options"><label className="sr-only" htmlFor="assignee-filter">Filter by assignee</label><select id="assignee-filter" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}><option value="">All assignees</option>{people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select><label className="sr-only" htmlFor="priority-filter">Filter by priority</label><select id="priority-filter" value={priority} onChange={(event) => setPriority(event.target.value as Priority | 'all')}><option value="all">All priorities</option><option value="High">High priority</option><option value="Medium">Medium priority</option><option value="Low">Low priority</option></select><label className="sr-only" htmlFor="sort-order">Sort assignments</label><select id="sort-order" value={sort} onChange={(event) => setSort(event.target.value as SortOrder)}><option value="deadline">Deadline first</option><option value="newest">Newest first</option><option value="priority">Priority first</option><option value="name">Project A–Z</option></select><div className="view-switch" aria-label="Assignment layout"><button type="button" className={view === 'grid' ? 'active' : ''} onClick={() => setView('grid')} aria-label="Grid view" aria-pressed={view === 'grid'}><Icon name="grid" size={17} /></button><button type="button" className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} aria-label="List view" aria-pressed={view === 'list'}><Icon name="list" size={18} /></button></div></div></div>
-            <div className="filter-bar"><div className="status-tabs" aria-label="Filter by status">{FILTERS.map((filter) => <button key={filter.value} type="button" className={statusFilter === filter.value ? 'active' : ''} onClick={() => setStatusFilter(filter.value)} aria-pressed={statusFilter === filter.value}>{filter.value === 'all' ? 'All' : filter.label}<span>{teamReady ? stats[filter.value] : '–'}</span></button>)}</div>{hasFilters && <button className="text-button" type="button" onClick={clearFilters}>Clear filters</button>}</div>
-            {actionError && !deleteTarget && <p className="error error-banner" role="alert">{actionError}</p>}
-            {teamState.state === 'loading' ? <div className="assignment-grid" role="status" aria-label="Loading assignments">{[1, 2, 3].map((value) => <div className="skeleton-card" key={value}><span /><span /><span /><span /></div>)}</div> : teamState.state === 'error' ? <div className="empty-state"><Icon name="alert" size={30} /><h3>We couldn’t load your assignments</h3><p className="error" role="alert">{teamState.message}</p><button className="btn btn-secondary" type="button" onClick={retryTeam}>Try again</button></div> : !filtered.length ? <div className="empty-state"><span className="empty-icon"><Icon name={hasFilters ? 'search' : 'folder'} size={30} /></span><h3>{hasFilters ? 'No matches just yet' : 'A fresh space for your next project'}</h3><p>{hasFilters ? 'Try a different search or clear your filters to see more assignments.' : canManage ? 'Create an assignment, bring in your team, and get things moving.' : 'Your team’s assignments will appear here when they’re created.'}</p>{hasFilters ? <button className="btn btn-secondary" type="button" onClick={clearFilters}>Clear filters</button> : canManage && <button className="btn btn-primary" type="button" onClick={() => setEditor({ assignment: null })}><Icon name="plus" />Create your first assignment</button>}</div> : <div className={`assignment-grid ${view === 'list' ? 'assignment-list' : ''}`}>{filtered.map((item) => <AssignmentCard key={item.id} item={item} today={today} canManage={canManage} pending={pendingIds.includes(item.id)} onEdit={() => setEditor({ assignment: item })} onDelete={() => { setActionError(''); setDeleteTarget(item) }} onToggle={() => toggleCompleted(item)} />)}</div>}
-            {teamReady && <p className="results-count" role="status">Showing {filtered.length} of {stats.all} {stats.all === 1 ? 'assignment' : 'assignments'}</p>}
-          </section>
-        </>}
-        <footer className="workspace-footer"><span>Less busywork. More good work.</span><span>Manage · Your team’s workspace</span></footer>
-      </main>
-      {editor && activeTeam && canManage && <AssignmentForm key={`${activeTeam.id}-${editor.assignment?.id ?? 'new'}`} teamId={activeTeam.id} people={people} assignment={editor.assignment} onClose={() => setEditor(null)} onSaved={(saved) => { if (activeTeamRef.current !== saved.teamId) return; setAssignments((previous) => previous.some((item) => item.id === saved.id) ? previous.map((item) => item.id === saved.id ? saved : item) : [...previous, saved]); setEditor(null); setNotice(editor.assignment ? 'Assignment updated.' : 'Assignment created. You’re all set!') }} />}
-      {deleteTarget && <Modal title="Delete this assignment?" description={`“${deleteTarget.projectName}” will be permanently removed.`} compact onClose={() => setDeleteTarget(null)} busy={pendingIds.includes(deleteTarget.id)}>{actionError && <p className="error" role="alert">{actionError}</p>}<div className="form-footer"><button className="btn btn-secondary" type="button" onClick={() => setDeleteTarget(null)} disabled={pendingIds.includes(deleteTarget.id)}>Keep assignment</button><button className="btn btn-danger" type="button" onClick={() => confirmDelete(deleteTarget)} disabled={pendingIds.includes(deleteTarget.id)}><Icon name="trash" size={16} />{pendingIds.includes(deleteTarget.id) ? 'Deleting…' : 'Delete assignment'}</button></div></Modal>}
-      {notice && <div className="toast" role="status"><Icon name="circleCheck" size={19} /><span>{notice}</span><button className="icon-button" type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><Icon name="close" size={15} /></button></div>}
-    </div>
-  )
+function useRows<T>(teamId:string|undefined,load:(id:string)=>Promise<T[]>){
+ const [rows,set]=useState<T[]>([])
+ const [revision,refresh]=useState(0)
+ const [error,setError]=useState('')
+ const [loading,busy]=useState(Boolean(teamId))
+ useEffect(()=>{
+   if(!teamId)return
+   let active=true
+   load(teamId).then(data=>{if(active)set(data)}).catch(e=>{if(active)setError(errorMessage(e))}).finally(()=>{if(active)busy(false)})
+   return ()=>{active=false}
+ },[teamId,load,revision])
+ function retry(){busy(true);setError('');refresh(n=>n+1)}
+ return {rows,set,loading,error,retry}
 }
+const archivedRows=(id:string)=>listAssignments(id,true)
 
-export default App
+export default function App({userId}:{userId:string}){
+ const [teams,setTeams]=useState<Team[]>([])
+ const [active,setActive]=useState<string|null>(null)
+ const [error,setError]=useState('')
+ const [loading,setLoading]=useState(true)
+ const [reload,retry]=useState(0)
+ const [invite,setInvite]=useState(()=>/^#invite=[a-f0-9-]{36}$/i.test(location.hash)?location.hash.slice(8):'')
+ const [joining,setJoining]=useState(false)
+ const [inviteError,setInviteError]=useState('')
+ useEffect(()=>{
+   let alive=true
+   getMe().then(me=>{
+     if(!alive)return
+     const saved=preference('active-team')
+     setTeams(me.teams)
+     setActive(me.teams.find(t=>t.id===saved)?.id??me.teams[0]?.id??null)
+   }).catch(e=>{if(alive)setError(errorMessage(e))}).finally(()=>{if(alive)setLoading(false)})
+   return ()=>{alive=false}
+ },[reload])
+ function select(id:string|null){setActive(id);remember('active-team',id)}
+ function refresh(){setLoading(true);setError('');retry(n=>n+1)}
+ function dismiss(){history.replaceState(null,'',location.pathname);setInvite('')}
+ async function join(){
+   setJoining(true)
+   try{const result=await acceptInvite(invite);select(result.teamId);dismiss();refresh()}
+   catch(e){setInviteError(errorMessage(e))}finally{setJoining(false)}
+ }
+ if(loading)return <main className="state-panel" role="status">Opening workspace…</main>
+ if(error)return <main className="state-panel"><h2>Workspace unavailable</h2><p className="error" role="alert">{error}</p><button className="btn btn-primary" onClick={refresh}>Retry connection</button></main>
+ const team=teams.find(t=>t.id===active)??null
+ return <>
+ {invite&&<div className="notice inline-actions"><strong>You have a team invitation.</strong><button disabled={joining} className="btn btn-primary" onClick={join}>Accept invitation</button><button className="text-button" disabled={joining} onClick={dismiss}>Dismiss</button>{inviteError&&<span role="alert">{inviteError}</span>}</div>}
+ <Board key={active??'empty'} {...{team,userId,teams,select}} created={next=>{setTeams(old=>[...old,next]);select(next.id)}}
+ changed={next=>setTeams(old=>old.map(t=>t.id===next.id?next:t))}
+ removed={()=>{const left=teams.filter(t=>t.id!==active);setTeams(left);select(left[0]?.id??null)}}/>
+ </>
+}
+type BoardProps={team:Team|null;teams:Team[];userId:string;select:(id:string)=>void;created:(team:Team)=>void;changed:(team:Team)=>void;removed:()=>void}
+function Board(props:BoardProps){
+ const {team}=props
+ const manage=team?.role==='owner'||team?.role==='manager'
+ const [archive,setArchive]=useState(false)
+ const people=useRows(team?.id,listPeople)
+ const work=useRows(team?.id,archive?archivedRows:listAssignments)
+ const [status,setStatus]=useState<StatusFilter|'today'>('all')
+ const [search,setSearch]=useState('')
+ const [person,setPerson]=useState('')
+ const [priority,setPriority]=useState<Priority|'all'>('all')
+ const [due,setDue]=useState<DueFilter>('any')
+ const [sort,setSort]=useState<SortOrder>(()=>{const sort=preference('sort');return sort&&Object.prototype.hasOwnProperty.call(sorts,sort)?sort as SortOrder:'deadline'})
+ const [view,setView]=useState<View>(()=>preference('layout')==='grid'?'grid':'list')
+ const [options,setOptions]=useState(false)
+ const [manual,setManual]=useState(false)
+ const [editor,setEditor]=useState<{item:Assignment|null}|null>(null)
+ const [details,setDetails]=useState<Assignment|null>(null)
+ const [target,setTarget]=useState<Assignment|null>(null)
+ const [pending,setPending]=useState<string[]>([])
+ const [actionError,setActionError]=useState('')
+ const [notice,setNotice]=useState<{text:string;item?:Assignment}|null>(null)
+ const [now,setNow]=useState(()=>new Date())
+ const today=todayYmd(team?.timeZone,now)
+ useEffect(()=>{const tick=setInterval(()=>setNow(new Date()),30000);return()=>clearInterval(tick)},[])
+ useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(null),9000);return()=>clearTimeout(timer)},[notice])
+ const assigneeId=person==='mine'?team?.personId||'missing':person
+ const matching=useMemo(()=>filterAssignments(work.rows,{search,status:'all',priority,assigneeId,sort,today})
+  .filter(item=>dueMatches(item,due,today)),[work.rows,search,priority,assigneeId,sort,today,due])
+ function matches(item:Assignment,key:typeof status){
+  return key==='all'||(key==='today'?dueMatches(item,'today',today):getStatus(item,today)===key)
+ }
+ const rows=matching.filter(item=>matches(item,status))
+ const filtered=!!search.trim()||priority!=='all'||person!==''||due!=='any'
+ const complete=work.rows.filter(item=>item.completedAt).length
+ const ready=!work.loading&&!work.error
+ const canEdit=ready&&!people.loading&&!people.error
+ function clear(){setPerson('');setStatus('all');setPriority('all');setSearch('');setDue('any')}
+ function added(p:Person){people.set(prev=>mergeById(prev,[p]).sort((a,b)=>a.name.localeCompare(b.name)))}
+ function removed(id:string){
+  people.set(prev=>prev.filter(p=>p.id!==id))
+  if(person===id||(team?.personId===id&&person==='mine'))setPerson('')
+  if(team?.personId===id)props.changed({...team,personId:null})
+  work.retry()
+ }
+ function showArchive(value:boolean){
+  clear();setArchive(value);work.set([]);work.retry();setActionError('');setNotice(null);setManual(false)
+ }
+ async function action(item:Assignment,kind:'toggle'|'archive'|'delete'){
+  setActionError('');setPending([item.id])
+  try{
+   if(kind==='delete'){
+     await deleteAssignment(item);work.set(prev=>prev.filter(p=>p.id!==item.id));setTarget(null);setNotice({text:'Permanently deleted.'})
+   }else{
+     const saved=await updateAssignment(item,kind==='toggle'?{completed:!item.completedAt}:{archived:!item.archivedAt})
+     work.set(prev=>kind==='toggle'?mergeById(prev,[saved]):prev.filter(row=>row.id!==item.id))
+     setNotice({text:kind==='archive'?saved.archivedAt?'Moved to archive.':'Restored to team assignments.':saved.completedAt?'Assignment completed.':'Assignment reopened.',item:kind==='toggle'?saved:undefined})
+   }
+  }catch(e){setActionError(errorMessage(e))}
+  finally{setPending([])}
+ }
+ const hidden=notice?.item&&!rows.some(row=>row.id===notice.item?.id)
+ return <main className="workspace">
+ <a className="skip-link" href="#work">Skip to assignments</a>
+ <TeamBar {...props} people={people.rows} loading={people.loading||!!people.error||!!pending.length} personAdded={added} personRemoved={removed}/>
+ {people.error&&<div className="error-banner" role="alert">Assignees unavailable. {people.error} <button className="text-button" onClick={people.retry}>Retry people</button></div>}
+ {!team?<section className="empty-state"><Icon name="users" size={36}/><h1>Start with a team</h1><p>Choose New team to create a shared workspace. You can add people later.</p></section>:<>
+ <header className="page-header" id="work" tabIndex={-1}>
+  <div><p className="breadcrumb">{team.name} · {team.timeZone}</p><h1>{archive?'Archive':'Team assignments'}</h1></div>
+  {manage&&!archive&&<button type="button" className="btn btn-primary new-assignment" disabled={!canEdit} onClick={()=>setEditor({item:null})}><Icon name="plus"/>New assignment</button>}
+ </header>
+ {ready&&!archive&&<div className="progress"><progress aria-label="Team progress" max={work.rows.length||1} value={complete}/>{complete} of {work.rows.length} completed</div>}
+ {manage&&!archive&&canEdit&&<LegacyImportBanner team={team} people={people.rows} manual={manual} onClose={()=>setManual(false)}
+   onPeopleAdded={entries=>people.set(prev=>mergeById(prev,entries))}
+   onImported={items=>work.set(prev=>mergeById(prev,items.filter(s=>!s.archivedAt)))}/>}
+ <div className="board-toolbar">
+  <div className="status-tabs" role="group" aria-label="Filter by status">{filters.map(key=><button key={key} type="button" title={statuses[key]} aria-pressed={status===key} onClick={()=>setStatus(key)}>{labels[key]} <span>{ready?matching.filter(a=>matches(a,key)).length:'–'}</span></button>)}</div>
+  <div className="toolbar-actions">
+  <button className="btn btn-secondary" aria-expanded={options} onClick={()=>setOptions(!options)}><Icon name="filters" size={16}/>Filters{filtered?' •':''}</button>
+  <div className="view-switch">{(['list','grid'] as const).map(v=><button className="icon-button" key={v} aria-pressed={v===view} aria-label={v==='grid'?'Grid view':'List view'} onClick={()=>{remember('layout',v);setView(v)}}><Icon name={v}/></button>)}</div>
+  </div>
+ </div>
+ <div className="board-options" hidden={!options}>
+  <label className="field">Search<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Projects, people, tags or notes"/></label>
+  <label className="field">Assignee<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">All assignees</option>{team.personId&&<option value="mine">My work</option>}<option value="unassigned">Unassigned</option>{people.rows.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+  <label className="field">Priority<select value={priority} onChange={e=>setPriority(e.target.value as Priority|'all')}><option value="all">All priorities</option>{['High','Medium','Low'].map(p=><option key={p}>{p}</option>)}</select></label>
+  <label className="field">Due<select value={due} onChange={e=>setDue(e.target.value as DueFilter)}><option value="any">Any date</option><option value="week">Next 7 days</option></select></label>
+  <label className="field">Sort<select value={sort} onChange={e=>{setSort(e.target.value as SortOrder);remember('sort',e.target.value)}}>{Object.entries(sorts).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+ </div>
+ <div className="results">
+  <span role="status">{ready?'Showing '+rows.length+' of '+work.rows.length:''}</span>
+  {(filtered||status!=='all')&&<button className="text-button" onClick={clear}>Clear filters</button>}
+  <button className="text-button" disabled={!!pending.length||work.loading} onClick={()=>{setActionError('');work.retry()}}>Refresh</button>
+  <button className="text-button" disabled={!!pending.length} onClick={()=>showArchive(!archive)}>{archive?'Back to board':'Archive'}</button>
+ </div>
+ {actionError&&!target&&<p className="error-banner" role="alert">{actionError}</p>}
+ {work.loading?<p className="empty-state" role="status">Loading assignments…</p>:work.error?<div className="empty-state"><h2>Couldn’t load assignments</h2><p className="error" role="alert">{work.error}</p><button className="btn btn-secondary" onClick={work.retry}>Try again</button></div>:
+ !rows.length?<div className="empty-state"><Icon name="folder" size={32}/><h2>{filtered||status!=='all'?'No matching assignments':archive?'Your archive is empty':'No assignments yet'}</h2>
+ {!archive&&manage&&!work.rows.length&&<button className="btn btn-primary" disabled={!canEdit} onClick={()=>setEditor({item:null})}>Create your first assignment</button>}</div>:
+ <section className={'assignment-'+view} aria-label="Assignments">
+ {view==='list'&&<div className="column-head" aria-hidden="true"><span>Assignment</span><span>Assigned to</span><span>Priority</span><span>Deadline</span><span>Actions</span></div>}
+ {rows.map(item=><AssignmentCard key={item.id} item={item} canManage={manage} pending={!!pending.length||!canEdit} today={today} onEdit={()=>setEditor({item})} onDetails={()=>setDetails(item)} onToggle={()=>void action(item,'toggle')} onArchive={()=>void action(item,'archive')} onDelete={()=>{setActionError('');setTarget(item)}}/>)}
+ </section>}
+ <footer className="workspace-footer"><button className="text-button" disabled={!ready||!rows.length} onClick={()=>exportCsv(rows)}>Export filtered CSV</button>
+ {manage&&!archive&&<button className="text-button" disabled={!canEdit} onClick={()=>{setManual(true);window.scrollTo({top:0})}}>Import backup</button>}</footer>
+ {editor&&<AssignmentForm teamId={team.id} assignment={editor.item} people={people.rows} today={today} onPerson={added} onClose={()=>setEditor(null)} onSaved={saved=>{
+    work.set(prev=>mergeById(prev,[saved]));setEditor(null);setNotice({text:editor.item?'Changes saved.':'Assignment created.',item:saved})
+ }}/>}
+ {details&&<AssignmentDetails item={details} onClose={()=>setDetails(null)}/>}
+ {target&&<Modal compact title="Delete permanently?" description={'“'+target.projectName+'” and its history will be lost.'} busy={!!pending.length} onClose={()=>{setTarget(null);setActionError('')}}>
+ {actionError&&<p role="alert" className="error">{actionError}</p>}
+ <div className="form-footer"><button className="btn btn-secondary" disabled={!!pending.length} onClick={()=>{setTarget(null);setActionError('')}}>Keep assignment</button><button className="btn btn-danger" disabled={!!pending.length} onClick={()=>void action(target,'delete')}>Delete assignment</button></div></Modal>}
+ {notice&&<div className="toast" role="status"><span>{notice.text}{hidden?' Hidden by filters.':''}</span>
+ {notice.item&&<button className="text-button" onClick={()=>{setDetails(notice.item!);setNotice(null)}}>View assignment</button>}
+ <button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="close"/></button></div>}
+ </>}
+ </main>
+}
