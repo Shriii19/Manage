@@ -22,6 +22,15 @@ const assignDateInput = document.getElementById("assignDate");
 
 let projects = loadProjects();
 
+document.getElementById("export-projects").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(projects, null, 2)], { type: "application/json" }));
+  const download = document.createElement("a");
+  download.href = url;
+  download.download = "assignment-backup.json";
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 buildTaskOptions();
 setDefaultDate();
 render();
@@ -190,6 +199,7 @@ function createCard(project) {
   });
 
   deleteBtn.addEventListener("click", () => {
+    if (!window.confirm("Permanently delete this saved assignment?")) return;
     projects = projects.filter((item) => item.id !== project.id);
     persistProjects();
     render();
@@ -216,24 +226,12 @@ function getDaysInfo(deadline, isCompleted) {
     return "completed";
   }
 
-  const now = new Date();
-  const end = new Date(`${deadline}T23:59:59`);
-  const diffMs = end - now;
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays > 1) {
-    return `${diffDays} days left`;
-  }
-
-  if (diffDays === 1) {
-    return "1 day left";
-  }
-
-  if (diffDays === 0) {
-    return "due today";
-  }
-
-  return `${Math.abs(diffDays)} days late`;
+  const today = dateToYMD(new Date());
+  const days = (Date.parse(deadline) - Date.parse(today)) / 86400000;
+  if (days === 0) return "due today";
+  if (days === 1) return "due tomorrow";
+  if (days === -1) return "1 day late";
+  return days < 0 ? Math.abs(days) + " days late" : days + " days left";
 }
 
 function loadProjects() {
