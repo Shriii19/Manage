@@ -14,7 +14,11 @@ const teamParams = z.object({ teamId: z.uuid() });
 const memberParams = teamParams.extend({ userId: z.uuid() });
 
 const teamBody = z.object({ name: z.string().trim().min(1).max(120) });
-const zone=z.string().max(80).refine(zone=>zone==="UTC"||Intl.supportedValuesOf("timeZone").includes(zone),"Choose a valid team time zone");
+const zone=z.string().max(80).refine(value=>{
+  // Browsers may use a newer IANA alias than the server's ICU data.
+  if(value!=="UTC"&&!value.includes("/"))return false;
+  try{new Intl.DateTimeFormat("en",{timeZone:value});return true;}catch{return false;}
+},"Choose a valid team time zone");
 const teamSettings=teamBody.extend({timeZone:zone.optional()});
 const assignableRole = z.enum(["manager", "member"]);
 const addMemberBody = z.object({
@@ -104,11 +108,14 @@ teamsRouter.post("/:teamId/members", async (req, res) => {
     throw new HttpError(404, "No account found with that email. Ask them to sign up first.");
   }
 
-  const [membership] = await db
-    .insert(teamMembers)
+  const [membership] = await db.transaction(async tx=>{
+    const created=await tx.insert(teamMembers)
     .values({ teamId, userId: target.id, role: body.role })
     .onConflictDoNothing()
     .returning();
+    if(created.length)await tx.delete(invitations).where(and(eq(invitations.teamId,teamId),eq(invitations.email,body.email)));
+    return created;
+  });
 
   if (!membership) {
     throw new HttpError(409, "That user is already a member of this team");
@@ -157,7 +164,7 @@ teamsRouter.delete("/:teamId/members/:userId", async (req, res) => {
     throw new HttpError(404, "Member not found");
   }
   if (targetRole === "owner") {
-    throw new HttpError(400, "The owner can't be removed. Delete the team instead.");
+    throw new HttpError(400, "Transfer ownership before removing the owner.");
   }
 
   const canRemove =
@@ -173,6 +180,9 @@ teamsRouter.delete("/:teamId/members/:userId", async (req, res) => {
       .delete(teamMembers)
       .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId),eq(teamMembers.role,targetRole))).returning();
     if(!removed) throw new HttpError(409,"Access has changed. Refresh the team.");
+    // A revoked account must not be able to reuse a pending invitation.
+    const [account]=await tx.select({email:authUsers.email}).from(authUsers).where(eq(authUsers.id,userId));
+    if(account)await tx.delete(invitations).where(and(eq(invitations.teamId,teamId),eq(invitations.email,account.email.toLowerCase())));
     await tx
       .update(assignments)
       .set({ assigneeId: null })
@@ -227,6 +237,10 @@ teamsRouter.post("/:teamId/invitations",async(req,res)=>{
   const {teamId}=teamParams.parse(req.params);
   await requireRole(teamId,currentUser(req).id,MANAGERS);
   const email=z.email().parse(req.body?.email).toLowerCase();
+  const [member]=await db.select({id:teamMembers.userId}).from(teamMembers)
+    .innerJoin(authUsers,eq(teamMembers.userId,authUsers.id))
+    .where(and(eq(teamMembers.teamId,teamId),sql`lower(${authUsers.email}) = ${email}`));
+  if(member)throw new HttpError(409,"This account already has access");
   const expiresAt=new Date(Date.now()+7*86400000);
   const [invite]=await db.insert(invitations).values({teamId,email,expiresAt}).onConflictDoUpdate({
     target:[invitations.teamId,invitations.email], set:{id:sql`gen_random_uuid()`,expiresAt}
