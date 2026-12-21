@@ -1,143 +1,82 @@
 # Project Assignment Tracker
 
-See the [project review and prioritized fix list](docs/PROJECT_REVIEW.md) for tested workflows,
-known issues, screenshots and the release checklist. The [team access review](docs/PROJECT_REVIEW.md#make-access-and-assignments-clear)
-records where the API guide below differs from current assignment permissions and filters.
+A shared board with teams, deadlines, priorities, assignees and activity history. See the [review and implementation status](docs/PROJECT_REVIEW.md) for findings, verification and remaining release checks.
 
-## Tech Stack
+## Local sample workspace
 
-- Frontend: React + TypeScript + Vite
-- Backend: Node.js + Express 5 + TypeScript + Drizzle ORM
-- Database: Neon Postgres
-- Auth: Neon Auth (managed Better Auth): email/password and Google sign-in
+Requires Node.js 24 and npm. Run from the repository root.
 
-## How auth works
-
-1. The frontend signs users in through Neon Auth (`@neondatabase/auth`). Users, sessions and OAuth
-   accounts are stored by Neon in the `neon_auth` schema of the same database.
-2. Before calling the backend, the frontend gets a short-lived JWT with `authClient.token()` and sends
-   it as `Authorization: Bearer <jwt>`.
-3. The backend verifies the JWT against Neon Auth's JWKS (`{NEON_AUTH_URL}/.well-known/jwks.json`),
-   and uses its `sub` claim (the `neon_auth.user.id`) as the current user.
-4. App tables (`teams`, `team_members`, `assignments`) live in `public` and reference `neon_auth.user`.
-
-### Demo sign-in
-
-The sign-in page provides a demo account shortcut:
-
-- Email: `test@manage`
-- Password: `1234`
-
-This account must be created in the Neon Auth project configured for the app before it can be used.
-
-## Project Structure
-
-```text
-manage/
-  frontend/
-    src/lib/auth-client.ts   # Neon Auth client
-    src/lib/api.ts           # fetch wrapper that attaches the JWT
-    src/auth/                # custom sign-in / sign-up page, user bar
-    src/Root.tsx             # session gate in front of the board
-  backend/
-    drizzle.config.ts
-    src/env.ts               # validated environment variables
-    src/db/                  # Drizzle schema + client
-    src/middleware/          # JWT auth, error handling
-    src/routes/              # /api/me, /api/teams, assignments
-  database/                  # legacy local Docker Postgres (superseded by Neon + Drizzle migrations)
+```sh
+npm ci
+npm run dev:local
 ```
 
-## Initialize the app
+Open http://127.0.0.1:5174. This development entry point uses an in-memory database and sample accounts. Data resets when the process stops. It requires no hosted credentials and sends no email. After signing out, open /preview/start to enter again.
 
-1. **Neon project.** Create a project in the [Neon Console](https://console.neon.tech) (AWS region;
-   Neon Auth isn't available on Azure yet). Open **Auth** and click **Enable Auth**. Make sure
-   Email/password and Google are enabled. Google works with Neon's shared credentials in development.
-   Under **Auth → Configuration → Domains**, add `http://localhost:5173` if sign-in reports an
-   untrusted origin.
-2. **Create local env files** from the examples. In PowerShell, this preserves any `.env` files you
-   already have:
-   ```powershell
-   if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
-   if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
-   ```
-3. **Add your Neon URLs.** In `backend/.env`, set:
-   - `DATABASE_URL` to the **pooled** Postgres connection string from Neon Console → **Connect**.
-     Use the connection string for the Neon project/branch where you enabled Auth.
-   - `NEON_AUTH_URL` to the Auth URL from Neon Console → **Auth → Configuration**.
-   In `frontend/.env`, set `VITE_NEON_AUTH_URL` to that same Auth URL. Keep the example's
-   `VITE_API_URL=/api` for local development; the Vite dev server forwards API requests to the backend.
-   `FRONTEND_URL` in `backend/.env` should match the frontend's origin (default `http://localhost:5173`).
-   These are different kinds of URLs: `DATABASE_URL` is a private database connection string, while
-   the Auth URL is the endpoint used by the sign-in client and backend token verification. Do not
-   commit your `.env` files.
-4. **Install** from the repo root. Workspaces install both apps:
-   ```bash
-   npm install
-   ```
-5. **Create app tables.** Auth must already be enabled, because app tables reference
-   `neon_auth.user`. These commands connect to `DATABASE_URL` and apply Drizzle migrations to the
-   `public` schema; Neon manages its own `neon_auth` schema:
-   ```bash
-   npm run db:generate
-   npm run db:migrate
-   ```
-6. **Run** in two terminals:
-   ```bash
-   npm run dev:backend    # http://localhost:4000
-   npm run dev:frontend   # http://localhost:5173 (proxies /api to the backend)
-   ```
+## Hosted configuration
 
-## What happens at runtime
+Copy backend/.env.example and frontend/.env.example to .env files in their respective directories, preserving existing settings. Never commit credentials.
 
-The frontend signs users in through Neon Auth using `VITE_NEON_AUTH_URL`. It gets a short-lived JWT
-and includes it with requests to the backend. The backend checks that token against the JWKS endpoint
-derived from `NEON_AUTH_URL`, then uses `DATABASE_URL` to read or update app data in Postgres. In
-short, Neon Auth owns sign-in, users, and sessions; this app's Drizzle migrations and API own teams,
-members, and assignments. The old Docker database under `database/` is not used by this Neon setup.
+Set backend DATABASE_URL to the Neon database connection string and NEON_AUTH_URL to its Auth endpoint. Set frontend VITE_NEON_AUTH_URL to the same endpoint. Enable Auth on that branch before applying migrations because app tables reference neon_auth.user. Configure email delivery, enabled sign-in providers and allowed frontend origins in the provider.
 
-## API
+Keep VITE_API_URL=/api for local development. Backend FRONTEND_URL must match the frontend origin, usually http://localhost:5173. Optional backend DATABASE_URL_UNPOOLED supplies the direct migration connection.
 
-Every `/api/*` route requires `Authorization: Bearer <Neon Auth JWT>`.
+```sh
+npm run check:setup
+npm run db:migrate
+```
 
-| Method | Path | Who |
-| --- | --- | --- |
-| GET | `/health` | public |
-| GET | `/api/me` | signed-in user: profile + teams |
-| GET / POST | `/api/teams` | list my teams / create a team (creator becomes owner) |
-| PATCH / DELETE | `/api/teams/:teamId` | owner |
-| GET | `/api/teams/:teamId/members` | any member |
-| POST | `/api/teams/:teamId/members` | owner, manager (add an existing user by `email`) |
-| PATCH | `/api/teams/:teamId/members/:userId` | owner (change role) |
-| DELETE | `/api/teams/:teamId/members/:userId` | owner, manager (members only), or yourself |
-| GET | `/api/teams/:teamId/assignments?status=open\|overdue\|completed&personId=<uuid>` | any member |
-| POST | `/api/teams/:teamId/assignments` | owner, manager |
-| PATCH | `/api/teams/:teamId/assignments/:id` | owner, manager |
-| DELETE | `/api/teams/:teamId/assignments/:id` | owner, manager |
-| GET / POST | `/api/teams/:teamId/people` | any member / owner, manager |
-| DELETE | `/api/teams/:teamId/people/:personId` | owner, manager |
+Apply committed migrations to an isolated branch first and verify the live checks in the review before updating a shared environment. Use db:generate when developing schema changes. Start each app in its own terminal.
+
+```sh
+npm run dev:backend
+npm run dev:frontend
+```
+
+For deployment, serve the frontend build with a fallback to index.html and route /api to the backend, or configure an explicit API origin and matching backend CORS origin. Only frontend VITE_ settings enter the browser bundle. /health reports process health and /ready checks database readiness.
 
 ## Using the workspace
 
-- Select a team in the sidebar, then add the people you want to assign work to.
-- Use **New assignment** to open the assignment drawer. Owners and managers can create, edit,
-  complete, reopen, and delete assignments. Deleting an assignment requires confirmation.
-- Search across project names, people, workstream tags, and notes. Combine search with status and
-  priority filters, then sort by deadline, priority, creation date, or project name.
-- Switch between grid and list layouts. The overview cards also filter assignments by status.
-- Deadline labels use calendar days, so work due today stays open until the next day.
+- Create or select a team in the header. Owners can change its name and time zone in settings.
+- Create work with a deadline and optional assignees. Owners and managers edit assignments. Members have read access.
+- Search, filter by status, priority and person, select My work, and switch grid or list views. Dates use the team's calendar time zone. Export current results as CSV.
+- Archive assignments before permanent deletion. Open the archive to restore them. Activity records changes.
+- Manage names for work allocation through Assignees. Manage accounts and roles through Team access. Owners can link an account to an assignee for My work and transfer ownership.
+- Create an invitation for a specific email and share its link manually. Links expire after seven days and can be revoked. Acceptance requires the invited signed-in email. Invitation emails are not sent by this app.
+- Import older entries through the import banner or a JSON backup. Original browser data is retained. Stable import identifiers make retries safe after an interrupted response.
 
-Run the production builds and test suites (Node.js 24 or later):
+An older editor displays the latest saved version and preserves the draft for review before retrying. API edits require the current revision.
 
-```bash
-npm run build
+## API conventions
+
+All /api routes require a Neon Auth bearer token. Team routes enforce membership and role checks.
+
+| Resource | Operations |
+| --- | --- |
+| /api/me | Read profile and team membership |
+| /api/teams | List or create teams |
+| /api/teams/:teamId | Owner updates or deletes team |
+| /api/teams/:teamId/people | List assignees, owner or manager adds a name |
+| /api/teams/:teamId/members | List account access or add an existing account |
+| /api/teams/:teamId/invitations | Create and list invitations |
+| /api/teams/invitations/:id/accept | Accept an email-bound invitation |
+| /api/teams/:teamId/transfer | Owner transfers ownership |
+| /api/teams/:teamId/assignments | List or create assignments |
+| /api/teams/:teamId/assignments/:id | Update or delete an archived assignment |
+
+Assignment list filters include status=open|overdue|completed, personId=<uuid> and archived=true. Unsupported filters return 400. Updates and deletion require an If-Match header containing the quoted revision number. Missing revisions return 428 and stale revisions return 409. Optional sourceKey makes creation idempotent within a team.
+
+## Development checks
+
+```sh
 npm test
+npm run lint --workspace frontend
+npm run build
 ```
 
-The test command runs frontend assignment-view tests and backend request-validation tests.
+Tests cover calendar behavior, validation, isolated SQL migrations, roles, concurrent edits, imports, archives, invitations and ownership preservation. Browser checks and their limits are recorded in the review.
 
-## Next steps
+Hosted credentials are absent in this checkout. Hosted authentication, email delivery, Google sign-in and deployment need live verification.
 
-- Account-based team invitations and role management UI. The sidebar currently manages assignment
-  people by name; they do not need sign-in accounts.
-- Password reset and email verification (configure in Neon Console → Auth).
+The current app uses React, TypeScript, Vite, Express, Drizzle and Neon Postgres. Migrations live in backend/drizzle. The original standalone tracker and Docker database are preserved for legacy recovery.
+

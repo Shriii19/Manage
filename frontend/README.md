@@ -1,32 +1,8 @@
-# React + TypeScript + Vite
+# Assignment tracker frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React and TypeScript application built with Vite. Follow the [root setup guide](../README.md) for local sample data or hosted configuration.
 
-Currently, two official plugins are available:
+From the repository root, npm run dev:frontend starts the hosted frontend development server. npm run dev:local starts a separate sample workspace with an in-memory backend. Run npm run build:frontend, npm run test:frontend and npm run lint --workspace frontend for frontend checks.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Set VITE_NEON_AUTH_URL and VITE_API_URL in frontend/.env for hosted use. The frontend displays setup guidance when Auth is unconfigured. Database credentials belong exclusively in the backend.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

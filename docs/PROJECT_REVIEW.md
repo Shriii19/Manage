@@ -1,5 +1,32 @@
 # Manage project review and fix list
 
+## Implementation update
+
+The required fixes are implemented locally. The original review below remains a historical record of the reproduced issues. Its unchecked reproduction steps do not describe the current implementation status.
+
+| Findings | Changes delivered | Verification |
+| --- | --- | --- |
+| S1–S3 | Setup check and visible configuration guidance, separate local sample workspace, cleared password state between account screens | Build and browser checks |
+| S4 | Verification resend, email code verification, password recovery, session recovery with preserved edits | Browser checks with local identity responses. Live email and Google sign-in remain unverified |
+| D1 | Revision checks and conflict review preserve newer work and the editor's draft | SQL API tests and two browser sessions |
+| D2–D3 | Stable import identifiers, safe retries and preserved completion state | SQL API tests and interrupted-response browser check |
+| D4 | Both historic browser keys and JSON backups supported, originals retained | Import tests. Ambiguous historic assignee names require manual review using the diagnostic SQL |
+| T1–T2 | Separate assignees and team access, roles, account links, email-bound expiring invitation links, corrected API guide | Role and invitation tests, browser access checks |
+| T3 | Ownership transfer and database protection against an ownerless team | Isolated SQL tests. Hosted account deletion remains a live check |
+| W1–W6 | Unassigned creation, inline assignees, draft confirmation, hidden-result action, independent loading, optional storage handling, focus and validation improvements | Browser workflows, frontend checks |
+| W7–W8 | Shared team calendar and configurable time zone, corrected legacy dates and delete confirmation | Date and API tests |
+| U1–U4 | Compact responsive board, clearer labels and detail dates, accessible colors and controls, long-label wrapping | Eight widths from 320 to 1366 px. No horizontal page overflow. Axe found no violations on board, drawer or account screen |
+
+The final local suite passes 25 tests, comprising 12 frontend and 13 backend tests. Frontend lint and both production builds pass. Browser checks also covered archive and restore, CSV export, invitation revocation, lost import responses and sign-out. These browser checks use temporary local fixtures and do not establish hosted interoperability or complete assistive-technology coverage.
+
+At 390 px the first assignment begins about 417 px down the page, compared with 1,177 px in the original review. Current screenshots are available for [desktop](review/desktop-after.png) and [phone](review/phone-after.png).
+
+The local preview at http://127.0.0.1:5174 uses temporary sample data that resets when the process stops. Follow the updated [setup guide](../README.md) for hosted use. This checkout has no configured database or Auth URLs. No live database changes or emails were sent. Apply committed migrations through 0005 to an isolated hosted branch and complete the live checks below before release. Invitation delivery currently requires sharing a link manually.
+
+Reminders, comments, recurring work, calendar views, large-team pagination, production monitoring and a hosted backup restoration exercise remain follow-up work. They have not been represented as completed features.
+
+## Original review
+
 Reviewed on 16 December 2026 at commit `d42649f`. This review covers the React workspace, Express API, database migrations and older standalone tracker. There are 23 numbered findings across setup, data integrity, team access, workflows and UI. Feature proposals and live checks are listed separately. No application behavior or live data changed during the review.
 
 **Start with reliable startup and safe saves.** An older edit can erase a teammate’s newer note. A retried import can duplicate work, and a completed assignment can come back as unfinished. Resolve these before relying on the tracker for shared work.

@@ -1,13 +1,6 @@
-# Database Layer
+# Legacy database
 
-This folder contains the PostgreSQL setup.
+This directory preserves the original standalone Postgres schema and Docker setup for historical reference. The current application uses committed migrations in backend/drizzle, including references to Neon Auth accounts. Follow the [root setup guide](../README.md) for current installation.
 
-## Files
-- docker-compose.yml: Starts PostgreSQL locally
-- schema.sql: Creates initial tables
+Do not apply this legacy schema to a current hosted database. For a disposable sample of the current app, run npm run dev:local from the repository root.
 
-## Run
-1. Install Docker Desktop
-2. Open terminal in project root
-3. Run: docker compose -f database/docker-compose.yml up -d
-4. PostgreSQL will be available at localhost:5432
