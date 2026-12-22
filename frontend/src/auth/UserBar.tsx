@@ -36,10 +36,21 @@ export function UserBar({ user }: UserBarProps) {
 
   return (
     <header className="user-bar">
-      <a className="app-brand" href="/"><span className="brand-mark" aria-hidden="true">m.</span><strong>manage.</strong></a>
-      {import.meta.env.DEV && import.meta.env.MODE==='preview' && <span className="preview-label">Local preview · Temporary data</span>}
+      <a className="app-brand" href="/">
+        <span className="brand-mark" aria-hidden="true">
+          m.
+        </span>
+        <strong>manage.</strong>
+      </a>
+      {import.meta.env.DEV && import.meta.env.MODE === 'preview' && (
+        <span className="preview-label">Local preview · Temporary data</span>
+      )}
       <div className="user-bar-actions">
-        {error && <span className="error" role="alert">{error}</span>}
+        {error && (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        )}
         <div className="user-bar-identity">
           <span className="user-avatar" aria-hidden="true">
             {initialsOf(user.name, user.email)}
@@ -50,7 +61,14 @@ export function UserBar({ user }: UserBarProps) {
           </div>
         </div>
 
-        <button className="icon-button sign-out" type="button" onClick={handleSignOut} disabled={signingOut} aria-label={signingOut ? 'Signing out' : 'Sign out'} title="Sign out">
+        <button
+          className="icon-button sign-out"
+          type="button"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          aria-label={signingOut ? 'Signing out' : 'Sign out'}
+          title="Sign out"
+        >
           <Icon name="logout" size={18} />
         </button>
       </div>
