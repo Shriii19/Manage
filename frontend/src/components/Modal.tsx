@@ -1,7 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Icon } from './Icon.tsx'
 
-export function Modal({ title, description, onClose, busy = false, children, compact = false }: {
+export function Modal({
+  title,
+  description,
+  onClose,
+  busy = false,
+  children,
+  compact = false,
+}: {
   title: string
   description?: string
   onClose: () => void
@@ -28,13 +35,34 @@ export function Modal({ title, description, onClose, busy = false, children, com
   }, [])
 
   return (
-    <dialog ref={dialog} className={`modal ${compact ? 'modal-compact' : 'modal-drawer'}`} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
-      onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}
-      onClick={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
+    <dialog
+      ref={dialog}
+      className={`modal ${compact ? 'modal-compact' : 'modal-drawer'}`}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose()
+      }}
+    >
       <div className="modal-content">
         <header className="modal-header">
-          <div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div>
-          <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><Icon name="close" /></button>
+          <div>
+            <h2 id={titleId}>{title}</h2>
+            {description && <p id={descriptionId}>{description}</p>}
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Close dialog"
+          >
+            <Icon name="close" />
+          </button>
         </header>
         {children}
       </div>
