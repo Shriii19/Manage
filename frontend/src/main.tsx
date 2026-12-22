@@ -4,8 +4,8 @@ import './index.css'
 import './App.css'
 
 const authUrl=import.meta.env.VITE_NEON_AUTH_URL?.trim()
-const configured=URL.canParse(authUrl)&&/^https?:\/\//.test(authUrl)
-const Workspace=lazy(()=>import('./Root.tsx').then(({Root})=>({default:Root})))
+const configured=Boolean(authUrl&&/^https?:\/\//.test(authUrl)&&!authUrl.includes('ep-xxx')&&URL.canParse(authUrl))
+export const Workspace=lazy(()=>import('./Root.tsx').then(({Root})=>({default:Root})))
 createRoot(document.getElementById('root')!).render(
 <StrictMode>
   {configured?<Suspense fallback={<div className="state-panel" role="status">Opening Manage…</div>}><Workspace/></Suspense>:
