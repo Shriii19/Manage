@@ -1,5 +1,9 @@
 # Manage project review and fix list
 
+## Live connection update
+
+The app is now connected to a separate Neon test project. All six migrations applied successfully, 50 live API and recovery checks passed, and real browser sign-in, saving and reload persistence were verified. Read the [live verification record](NEON_LIVE_VERIFICATION.md) for configuration, test boundaries and the remaining Google, inbox and deployment checks. Earlier references below to missing credentials describe the previous checkout state.
+
 ## Implementation update
 
 The required fixes are implemented locally. The original review below remains a historical record of the reproduced issues. Its unchecked reproduction steps do not describe the current implementation status.

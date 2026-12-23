@@ -76,7 +76,7 @@ npm run build
 
 Tests cover calendar behavior, validation, isolated SQL migrations, roles, concurrent edits, imports, archives, invitations and ownership preservation. Browser checks and their limits are recorded in the review.
 
-Hosted credentials are absent in this checkout. Hosted authentication, email delivery, Google sign-in and deployment need live verification.
+This checkout is configured locally for a separate Neon test project. See the [live verification record](docs/NEON_LIVE_VERIFICATION.md) for completed checks and remaining inbox, Google sign-in and deployment verification. Environment files remain private and are not committed.
 
 The current app uses React, TypeScript, Vite, Express, Drizzle and Neon Postgres. Migrations live in backend/drizzle. The original standalone tracker and Docker database are preserved for legacy recovery.
 
