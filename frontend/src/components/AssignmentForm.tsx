@@ -44,6 +44,7 @@ export function AssignmentForm({
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [moreDetails, setMoreDetails] = useState(false)
 
   const [person, setPerson] = useState('')
   const [sourceKey] = useState(() => 'create:' + crypto.randomUUID())
@@ -107,10 +108,6 @@ export function AssignmentForm({
       setError('Enter a project name.')
       return
     }
-    if (!tasks.length) {
-      setError('Select a workstream or add a custom tag.')
-      return
-    }
     if (tasks.length > 30) {
       setError('Use 30 workstreams or custom tags at most.')
       return
@@ -124,6 +121,7 @@ export function AssignmentForm({
       return
     }
     if (form.deadline < form.assignDate) {
+      setMoreDetails(true)
       setError('The deadline must be on or after the start date.')
       return
     }
@@ -169,8 +167,8 @@ export function AssignmentForm({
 
   return (
     <Modal
-      title={assignment ? 'Edit assignment' : 'Create an assignment'}
-      description="Leave the assignment unassigned or choose one or more people."
+      title={assignment ? 'Edit assignment' : 'Add assignment'}
+      description="Give it a title and deadline. You can assign someone now or later."
       onClose={close}
       busy={busy}
     >
@@ -187,7 +185,7 @@ export function AssignmentForm({
         <fieldset className="form-fieldset" disabled={busy}>
           <label className="field">
             <span>
-              Project name <span className="required">*</span>
+              Title <span className="required">*</span>
             </span>
             <input
               data-autofocus
@@ -198,12 +196,16 @@ export function AssignmentForm({
               required
             />
           </label>
+          <label className="field">
+            <span>Deadline <span className="required">*</span></span>
+            <input type="date" value={form.deadline} min={form.assignDate} onChange={(event) => update('deadline', event.target.value)} required />
+          </label>
           <fieldset className="task-box">
             <legend>
               Assign to <span className="selection-count">{form.personIds.length} selected</span>
             </legend>
 
-            {people.length === 0 ? null : (
+            {people.length === 0 ? <p className="field-hint">Unassigned. You can add someone later.</p> : (
               <div className="task-grid">
                 {people.map((person) => (
                   <label className="task-option" key={person.id}>
@@ -227,7 +229,9 @@ export function AssignmentForm({
                 ))}
               </div>
             )}
-            <div className="inline-actions">
+            <details className="inline-person-details">
+              <summary>Add a new person</summary>
+              <div className="inline-actions">
               <input
                 id="inline-person"
                 aria-label="New person name"
@@ -244,9 +248,13 @@ export function AssignmentForm({
               </button>
             </div>
             <small className="field-hint">
-              Adding a person saves the name to this team immediately. Team access is separate.
+              Saves this person to the team. Invite them separately to give them access.
             </small>
+            </details>
           </fieldset>
+          <details className="assignment-more" open={moreDetails} onToggle={(e) => setMoreDetails(e.currentTarget.open)}>
+            <summary>More details <span className="optional">Optional</span></summary>
+            <div className="form">
           <div className="field-row">
             <label className="field">
               <span>
@@ -256,18 +264,6 @@ export function AssignmentForm({
                 type="date"
                 value={form.assignDate}
                 onChange={(event) => update('assignDate', event.target.value)}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>
-                Deadline <span className="required">*</span>
-              </span>
-              <input
-                type="date"
-                value={form.deadline}
-                min={form.assignDate}
-                onChange={(event) => update('deadline', event.target.value)}
                 required
               />
             </label>
@@ -285,7 +281,7 @@ export function AssignmentForm({
           </label>
           <fieldset className="task-box">
             <legend>
-              Workstreams <span className="required">*</span>
+              Workstreams <span className="optional">Optional</span>
             </legend>
             <div className="task-grid task-grid-tags">
               {TASK_OPTIONS.map((task) => (
@@ -330,6 +326,8 @@ export function AssignmentForm({
               placeholder="Add context, useful links, or anything the team should know."
             />
           </label>
+            </div>
+          </details>
           {error && (
             <p className="error" role="alert">
               {error}
@@ -367,7 +365,7 @@ export function AssignmentForm({
                   ? 'Apply my changes'
                   : assignment
                     ? 'Save changes'
-                    : 'Create assignment'}
+                    : 'Add assignment'}
             </button>
           </div>
         </fieldset>

@@ -9,7 +9,6 @@ const isoDate = z.iso.date();
 const priority = z.enum(assignmentPriority.enumValues);
 const tasks = z
   .array(z.string().trim().min(1).max(60))
-  .min(1, "Select at least one task type or add custom task tags")
   .max(30)
   .transform((values) => [...new Set(values)]);
 const projectName = z.string().trim().min(1).max(160);
@@ -28,7 +27,7 @@ export const createAssignmentBodySchema = z
     assignDate: isoDate,
     deadline: isoDate,
     priority: priority.default("Medium"),
-    tasks,
+    tasks: tasks.default([]),
     notes: notes.default(""),
   })
   .refine((body) => body.deadline >= body.assignDate, {
