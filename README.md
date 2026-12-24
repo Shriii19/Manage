@@ -38,10 +38,10 @@ For deployment, serve the frontend build with a fallback to index.html and route
 ## Using the workspace
 
 - Create or select a team in the header. Owners can change its name and time zone in settings.
-- Create work with a deadline and optional assignees. Owners and managers edit assignments. Members have read access.
+- Use Add assignment and enter a title and deadline. People are optional. More details contains start date, priority, optional workstreams and notes. Owners and managers edit assignments. Members have read access.
 - Search, filter by status, priority and person, select My work, and switch grid or list views. Dates use the team's calendar time zone. Export current results as CSV.
 - Archive assignments before permanent deletion. Open the archive to restore them. Activity records changes.
-- Manage names for work allocation through Assignees. Manage accounts and roles through Team access. Owners can link an account to an assignee for My work and transfer ownership.
+- Manage names for work allocation through People. Open Team settings for Members & permissions and team preferences. Owners can link an account to a person for My work and transfer ownership. More actions contains archive, CSV export and backup import.
 - Create an invitation for a specific email and share its link manually. Links expire after seven days and can be revoked. Acceptance requires the invited signed-in email. Invitation emails are not sent by this app.
 - Import older entries through the import banner or a JSON backup. Original browser data is retained. Stable import identifiers make retries safe after an interrupted response.
 
