@@ -1,5 +1,13 @@
 # Manage project review and fix list
 
+## Simpler everyday workflow
+
+The main screen now keeps search visible with All, Today and Done tabs. Upcoming and Overdue are available under More filters, with Upcoming excluding today. Team permissions and team creation are grouped under Team settings. Archive, export and import are grouped under More actions.
+
+The assignment form initially shows title, deadline and optional people. More details holds start date, priority, workstreams, custom tags and notes. Start date defaults to the team's current date and priority defaults to Medium. Workstreams are optional in both the frontend and API. Existing details are preserved when editing with More details collapsed. Completion and reopening offer Undo in the confirmation message.
+
+Verification for this update used local sample data. Saving with only title and deadline, completion and Undo, optional-field disclosure and the 390 px phone layout were checked in the browser. All 25 regression tests, frontend lint and both production builds passed. The hosted account checks listed below remain separate.
+
 ## Live connection update
 
 The app is now connected to a separate Neon test project. All six migrations applied successfully, 50 live API and recovery checks passed, and real browser sign-in, saving and reload persistence were verified. Read the [live verification record](NEON_LIVE_VERIFICATION.md) for configuration, test boundaries and the remaining Google, inbox and deployment checks. Earlier references below to missing credentials describe the previous checkout state.
