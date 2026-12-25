@@ -289,6 +289,65 @@ progress::-moz-progress-bar {
 .board-toolbar {
   margin: 22px 0 8px;
 }
+.board-search {
+  flex: 1 0 100%;
+}
+.board-search input {
+  width: 100%;
+  min-height: 44px;
+}
+.assignment-more,
+.inline-person-details {
+  border-top: 1px solid var(--border);
+}
+.assignment-more > summary,
+.inline-person-details > summary,
+.workspace-more > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #234c3d;
+  font-weight: 600;
+}
+.assignment-more > .form {
+  padding-top: 8px;
+}
+.inline-person-details .inline-actions {
+  margin-bottom: 8px;
+}
+.workspace-more {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.team-menu {
+  position: relative;
+  margin-left: auto;
+}
+.team-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.team-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.team-menu-items {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  width: 240px;
+  max-width: calc(100vw - 40px);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px #183d281a;
+}
+.team-menu-items .text-button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+}
 .status-tabs {
   gap: 4px;
   flex: 1 1 auto;
@@ -360,7 +419,10 @@ progress::-moz-progress-bar {
 .assignment-list .assignment-card,
 .column-head {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(96px, 0.65fr) minmax(115px, 0.7fr) 78px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(
+      96px,
+      0.65fr
+    ) minmax(115px, 0.7fr) 78px;
   align-items: center;
   gap: 14px;
   padding: 16px 20px;

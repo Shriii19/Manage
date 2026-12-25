@@ -29,11 +29,17 @@ import { Icon } from './components/Icon.tsx'
 import { TeamBar } from './team/TeamBar.tsx'
 import { LegacyImportBanner } from './team/LegacyImportBanner.tsx'
 
-const filters = ['all', 'open', 'overdue', 'today', 'completed'] as const
-const labels = { all: 'All', open: 'On track', overdue: 'Overdue', today: 'Today', completed: 'Done' }
+const filters = ['all', 'today', 'completed'] as const
+const labels = {
+  all: 'All',
+  open: 'Upcoming',
+  overdue: 'Overdue',
+  today: 'Today',
+  completed: 'Done',
+}
 const statuses: Record<string, string> = {
   all: 'All assignments',
-  open: 'Unfinished and due today or later',
+  open: 'Unfinished and due after today',
   overdue: 'Unfinished and overdue',
   today: 'Unfinished and due today',
   completed: 'Completed',
@@ -215,7 +221,11 @@ function Board(props: BoardProps) {
   const [target, setTarget] = useState<Assignment | null>(null)
   const [pending, setPending] = useState<string[]>([])
   const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState<{ text: string; item?: Assignment } | null>(null)
+  const [notice, setNotice] = useState<{
+    text: string
+    item?: Assignment
+    undo?: Assignment
+  } | null>(null)
   const [now, setNow] = useState(() => new Date())
   const today = todayYmd(team?.timeZone, now)
   useEffect(() => {
@@ -230,14 +240,24 @@ function Board(props: BoardProps) {
   const assigneeId = person === 'mine' ? team?.personId || 'missing' : person
   const matching = useMemo(
     () =>
-      filterAssignments(work.rows, { search, status: 'all', priority, assigneeId, sort, today }).filter(
-        (item) => dueMatches(item, due, today),
-      ),
+      filterAssignments(work.rows, {
+        search,
+        status: 'all',
+        priority,
+        assigneeId,
+        sort,
+        today,
+      }).filter((item) => dueMatches(item, due, today)),
     [work.rows, search, priority, assigneeId, sort, today, due],
   )
   function matches(item: Assignment, key: typeof status) {
     return (
-      key === 'all' || (key === 'today' ? dueMatches(item, 'today', today) : getStatus(item, today) === key)
+      key === 'all' ||
+      (key === 'today'
+        ? dueMatches(item, 'today', today)
+        : key === 'open'
+          ? !item.completedAt && item.deadline > today
+          : getStatus(item, today) === key)
     )
   }
   const rows = matching.filter((item) => matches(item, status))
@@ -297,6 +317,7 @@ function Board(props: BoardProps) {
                 ? 'Assignment completed.'
                 : 'Assignment reopened.',
           item: kind === 'toggle' ? saved : undefined,
+          undo: kind === 'toggle' ? saved : undefined,
         })
       }
     } catch (e) {
@@ -320,7 +341,7 @@ function Board(props: BoardProps) {
       />
       {people.error && (
         <div className="error-banner" role="alert">
-          Assignees unavailable. {people.error}{' '}
+          People unavailable. {people.error}{' '}
           <button className="text-button" onClick={people.retry}>
             Retry people
           </button>
@@ -330,7 +351,7 @@ function Board(props: BoardProps) {
         <section className="empty-state">
           <Icon name="users" size={36} />
           <h1>Start with a team</h1>
-          <p>Choose New team to create a shared workspace. You can add people later.</p>
+          <p>Create your team to get started. You can invite people later.</p>
         </section>
       ) : (
         <>
@@ -349,7 +370,7 @@ function Board(props: BoardProps) {
                 onClick={() => setEditor({ item: null })}
               >
                 <Icon name="plus" />
-                New assignment
+                Add assignment
               </button>
             )}
           </header>
@@ -377,6 +398,15 @@ function Board(props: BoardProps) {
             />
           )}
           <div className="board-toolbar">
+            <label className="board-search">
+              <span className="sr-only">Search assignments</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search assignments…"
+              />
+            </label>
             <div className="status-tabs" role="group" aria-label="Filter by status">
               {filters.map((key) => (
                 <button
@@ -397,7 +427,14 @@ function Board(props: BoardProps) {
                 onClick={() => setOptions(!options)}
               >
                 <Icon name="filters" size={16} />
-                Filters{filtered ? ' •' : ''}
+                More filters
+                {priority !== 'all' ||
+                person !== '' ||
+                due !== 'any' ||
+                status === 'open' ||
+                status === 'overdue'
+                  ? ' •'
+                  : ''}
               </button>
               <div className="view-switch">
                 {(['list', 'grid'] as const).map((v) => (
@@ -419,18 +456,19 @@ function Board(props: BoardProps) {
           </div>
           <div className="board-options" hidden={!options}>
             <label className="field">
-              Search
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Projects, people, tags or notes"
-              />
+              Status
+              <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+                {Object.entries(labels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="field">
-              Assignee
+              Assigned to
               <select value={person} onChange={(e) => setPerson(e.target.value)}>
-                <option value="">All assignees</option>
+                <option value="">Anyone</option>
                 {team.personId && <option value="mine">My work</option>}
                 <option value="unassigned">Unassigned</option>
                 {people.rows.map((p) => (
@@ -490,9 +528,11 @@ function Board(props: BoardProps) {
             >
               Refresh
             </button>
-            <button className="text-button" disabled={!!pending.length} onClick={() => showArchive(!archive)}>
-              {archive ? 'Back to board' : 'Archive'}
-            </button>
+            {archive && (
+              <button className="text-button" disabled={!!pending.length} onClick={() => showArchive(false)}>
+                Back to assignments
+              </button>
+            )}
           </div>
           {actionError && !target && (
             <p className="error-banner" role="alert">
@@ -524,13 +564,7 @@ function Board(props: BoardProps) {
                     : 'No assignments yet'}
               </h2>
               {!archive && manage && !work.rows.length && (
-                <button
-                  className="btn btn-primary"
-                  disabled={!canEdit}
-                  onClick={() => setEditor({ item: null })}
-                >
-                  Create your first assignment
-                </button>
+                <p>Use Add assignment to get started. You can invite people later.</p>
               )}
             </div>
           ) : (
@@ -563,23 +597,37 @@ function Board(props: BoardProps) {
               ))}
             </section>
           )}
-          <footer className="workspace-footer">
-            <button className="text-button" disabled={!ready || !rows.length} onClick={() => exportCsv(rows)}>
-              Export filtered CSV
-            </button>
-            {manage && !archive && (
+          <details className="workspace-more">
+            <summary>More actions</summary>
+            <footer className="workspace-footer">
               <button
                 className="text-button"
-                disabled={!canEdit}
-                onClick={() => {
-                  setManual(true)
-                  window.scrollTo({ top: 0 })
-                }}
+                disabled={!!pending.length}
+                onClick={() => showArchive(!archive)}
               >
-                Import backup
+                {archive ? 'Back to assignments' : 'View archive'}
               </button>
-            )}
-          </footer>
+              <button
+                className="text-button"
+                disabled={!ready || !rows.length}
+                onClick={() => exportCsv(rows)}
+              >
+                Export filtered CSV
+              </button>
+              {manage && !archive && (
+                <button
+                  className="text-button"
+                  disabled={!canEdit}
+                  onClick={() => {
+                    setManual(true)
+                    window.scrollTo({ top: 0 })
+                  }}
+                >
+                  Import backup
+                </button>
+              )}
+            </footer>
+          </details>
           {editor && (
             <AssignmentForm
               teamId={team.id}
@@ -591,7 +639,10 @@ function Board(props: BoardProps) {
               onSaved={(saved) => {
                 work.set((prev) => mergeById(prev, [saved]))
                 setEditor(null)
-                setNotice({ text: editor.item ? 'Changes saved.' : 'Assignment created.', item: saved })
+                setNotice({
+                  text: editor.item ? 'Changes saved.' : 'Assignment created.',
+                  item: saved,
+                })
               }}
             />
           )}
@@ -648,6 +699,15 @@ function Board(props: BoardProps) {
                   }}
                 >
                   View assignment
+                </button>
+              )}
+              {notice.undo && (
+                <button
+                  className="text-button"
+                  disabled={!!pending.length}
+                  onClick={() => void action(notice.undo!, 'toggle')}
+                >
+                  Undo
                 </button>
               )}
               <button
