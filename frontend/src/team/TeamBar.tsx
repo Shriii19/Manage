@@ -39,8 +39,8 @@ type Props = {
 type Panel = 'create' | 'people' | 'access' | 'settings'
 const titles = {
   create: 'Create a team',
-  people: 'Assignees',
-  access: 'Team access',
+  people: 'People',
+  access: 'Members & permissions',
   settings: 'Team settings',
 }
 export function TeamBar(props: Props) {
@@ -130,24 +130,34 @@ export function TeamBar(props: Props) {
             ))}
           </select>
         )}
-        <button className={'btn ' + (team ? 'btn-secondary' : 'btn-primary')} onClick={() => open('create')}>
-          <Icon name="plus" size={16} />
-          New team
-        </button>
+        {!team && (
+          <button className="btn btn-primary" onClick={() => open('create')}>
+            <Icon name="plus" size={16} />
+            Create your team
+          </button>
+        )}
         {team && (
           <>
             <button className="btn btn-secondary" disabled={props.loading} onClick={() => open('people')}>
               <Icon name="users" size={16} />
-              Assignees · {people.length}
+              People · {people.length}
             </button>
-            <button className="btn btn-secondary" onClick={() => open('access')}>
-              Team access
-            </button>
-            {owner && (
-              <button className="text-button" onClick={() => open('settings')}>
-                Team settings
-              </button>
-            )}
+            <details className="team-menu">
+              <summary className="btn btn-secondary">Team settings</summary>
+              <div className="team-menu-items">
+                <button className="text-button" onClick={() => open('access')}>
+                  Members & permissions
+                </button>
+                {owner && (
+                  <button className="text-button" onClick={() => open('settings')}>
+                    Team name & time zone
+                  </button>
+                )}
+                <button className="text-button" onClick={() => open('create')}>
+                  Create another team
+                </button>
+              </div>
+            </details>
           </>
         )}
       </div>
