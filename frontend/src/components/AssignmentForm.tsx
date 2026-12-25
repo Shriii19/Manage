@@ -197,15 +197,25 @@ export function AssignmentForm({
             />
           </label>
           <label className="field">
-            <span>Deadline <span className="required">*</span></span>
-            <input type="date" value={form.deadline} min={form.assignDate} onChange={(event) => update('deadline', event.target.value)} required />
+            <span>
+              Deadline <span className="required">*</span>
+            </span>
+            <input
+              type="date"
+              value={form.deadline}
+              min={form.assignDate}
+              onChange={(event) => update('deadline', event.target.value)}
+              required
+            />
           </label>
           <fieldset className="task-box">
             <legend>
               Assign to <span className="selection-count">{form.personIds.length} selected</span>
             </legend>
 
-            {people.length === 0 ? <p className="field-hint">Unassigned. You can add someone later.</p> : (
+            {people.length === 0 ? (
+              <p className="field-hint">Unassigned. You can add someone later.</p>
+            ) : (
               <div className="task-grid">
                 {people.map((person) => (
                   <label className="task-option" key={person.id}>
@@ -232,100 +242,106 @@ export function AssignmentForm({
             <details className="inline-person-details">
               <summary>Add a new person</summary>
               <div className="inline-actions">
-              <input
-                id="inline-person"
-                aria-label="New person name"
-                placeholder="New person’s name"
-                value={person}
-                maxLength={80}
-                onChange={(e) => {
-                  setError('')
-                  setPerson(e.target.value)
-                }}
-              />
-              <button className="btn btn-secondary" type="button" onClick={add}>
-                Add person
-              </button>
-            </div>
-            <small className="field-hint">
-              Saves this person to the team. Invite them separately to give them access.
-            </small>
+                <input
+                  id="inline-person"
+                  aria-label="New person name"
+                  placeholder="New person’s name"
+                  value={person}
+                  maxLength={80}
+                  onChange={(e) => {
+                    setError('')
+                    setPerson(e.target.value)
+                  }}
+                />
+                <button className="btn btn-secondary" type="button" onClick={add}>
+                  Add person
+                </button>
+              </div>
+              <small className="field-hint">
+                Saves this person to the team. Invite them separately to give them access.
+              </small>
             </details>
           </fieldset>
-          <details className="assignment-more" open={moreDetails} onToggle={(e) => setMoreDetails(e.currentTarget.open)}>
-            <summary>More details <span className="optional">Optional</span></summary>
+          <details
+            className="assignment-more"
+            open={moreDetails}
+            onToggle={(e) => setMoreDetails(e.currentTarget.open)}
+          >
+            <summary>
+              More details <span className="optional">Optional</span>
+            </summary>
             <div className="form">
-          <div className="field-row">
-            <label className="field">
-              <span>
-                Start date <span className="required">*</span>
-              </span>
-              <input
-                type="date"
-                value={form.assignDate}
-                onChange={(event) => update('assignDate', event.target.value)}
-                required
-              />
-            </label>
-          </div>
-          <label className="field">
-            <span>Priority</span>
-            <select
-              value={form.priority}
-              onChange={(event) => update('priority', event.target.value as Priority)}
-            >
-              <option>Low</option>
-              <option>Medium</option>
-              <option>High</option>
-            </select>
-          </label>
-          <fieldset className="task-box">
-            <legend>
-              Workstreams <span className="optional">Optional</span>
-            </legend>
-            <div className="task-grid task-grid-tags">
-              {TASK_OPTIONS.map((task) => (
-                <label className="task-option" key={task}>
+              <div className="field-row">
+                <label className="field">
+                  <span>
+                    Start date <span className="required">*</span>
+                  </span>
                   <input
-                    type="checkbox"
-                    checked={form.tasks.includes(task)}
-                    onChange={() =>
-                      update(
-                        'tasks',
-                        form.tasks.includes(task)
-                          ? form.tasks.filter((value) => value !== task)
-                          : [...form.tasks, task],
-                      )
-                    }
+                    type="date"
+                    value={form.assignDate}
+                    onChange={(event) => update('assignDate', event.target.value)}
+                    required
                   />
-                  <span>{task}</span>
                 </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="field">
-            <span>
-              Custom tags <span className="optional">Optional</span>
-            </span>
-            <input
-              value={form.customTasks}
-              onChange={(event) => update('customTasks', event.target.value)}
-              placeholder="e.g. Research, accessibility"
-            />
-            <small className="field-hint">Separate tags with commas.</small>
-          </label>
-          <label className="field">
-            <span>
-              Notes <span className="optional">Optional</span>
-            </span>
-            <textarea
-              rows={3}
-              value={form.notes}
-              onChange={(event) => update('notes', event.target.value)}
-              maxLength={5000}
-              placeholder="Add context, useful links, or anything the team should know."
-            />
-          </label>
+              </div>
+              <label className="field">
+                <span>Priority</span>
+                <select
+                  value={form.priority}
+                  onChange={(event) => update('priority', event.target.value as Priority)}
+                >
+                  <option>Low</option>
+                  <option>Medium</option>
+                  <option>High</option>
+                </select>
+              </label>
+              <fieldset className="task-box">
+                <legend>
+                  Workstreams <span className="optional">Optional</span>
+                </legend>
+                <div className="task-grid task-grid-tags">
+                  {TASK_OPTIONS.map((task) => (
+                    <label className="task-option" key={task}>
+                      <input
+                        type="checkbox"
+                        checked={form.tasks.includes(task)}
+                        onChange={() =>
+                          update(
+                            'tasks',
+                            form.tasks.includes(task)
+                              ? form.tasks.filter((value) => value !== task)
+                              : [...form.tasks, task],
+                          )
+                        }
+                      />
+                      <span>{task}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="field">
+                <span>
+                  Custom tags <span className="optional">Optional</span>
+                </span>
+                <input
+                  value={form.customTasks}
+                  onChange={(event) => update('customTasks', event.target.value)}
+                  placeholder="e.g. Research, accessibility"
+                />
+                <small className="field-hint">Separate tags with commas.</small>
+              </label>
+              <label className="field">
+                <span>
+                  Notes <span className="optional">Optional</span>
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.notes}
+                  onChange={(event) => update('notes', event.target.value)}
+                  maxLength={5000}
+                  placeholder="Add context, useful links, or anything the team should know."
+                />
+              </label>
             </div>
           </details>
           {error && (

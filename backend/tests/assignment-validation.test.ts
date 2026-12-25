@@ -26,10 +26,13 @@ test("assignment creation normalizes fields and applies defaults", () => {
   });
 });
 
-test("assignment creation rejects invalid dates, empty tasks, and reversed deadlines", () => {
+test("assignment creation accepts optional workstreams and rejects invalid dates", () => {
   assert.equal(createAssignmentBodySchema.safeParse({ ...validCreate, deadline: "2026-10-19" }).success, false);
   assert.equal(createAssignmentBodySchema.safeParse({ ...validCreate, assignDate: "2026-02-30" }).success, false);
-  assert.equal(createAssignmentBodySchema.safeParse({ ...validCreate, tasks: [] }).success, false);
+  assert.equal(createAssignmentBodySchema.safeParse({ ...validCreate, tasks: [] }).success, true);
+  const {tasks, ...withoutTasks} = validCreate;
+  assert.deepEqual(createAssignmentBodySchema.parse(withoutTasks).tasks, []);
+  assert.equal(updateAssignmentBodySchema.safeParse({ tasks: [] }).success, true);
 });
 
 test("assignment updates accept partial changes but reject unknown fields", () => {
