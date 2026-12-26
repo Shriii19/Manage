@@ -419,10 +419,9 @@ progress::-moz-progress-bar {
 .assignment-list .assignment-card,
 .column-head {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(
-      96px,
-      0.65fr
-    ) minmax(115px, 0.7fr) 78px;
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1.25fr) minmax(96px, 0.65fr)
+    minmax(115px, 0.7fr) 160px;
   align-items: center;
   gap: 14px;
   padding: 16px 20px;
@@ -585,6 +584,28 @@ progress::-moz-progress-bar {
 .actions {
   gap: 2px;
   justify-content: end;
+  flex-wrap: wrap;
+}
+.card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 8px;
+  font-size: 13px;
+  border-radius: 8px;
+  color: #234c3d;
+}
+.card-action:hover {
+  background: #e9f3ed;
+}
+.card-action.text-danger {
+  color: #a12d2d;
+}
+.page-help {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
 }
 .assignment-grid {
   display: grid;
@@ -799,7 +820,7 @@ input[type='checkbox'] {
   }
   .assignment-list .assignment-card,
   .column-head {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 87px 112px 74px;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 87px 112px 145px;
     padding-inline: 12px;
     gap: 9px;
   }

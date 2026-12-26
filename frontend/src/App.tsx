@@ -48,7 +48,7 @@ const sorts = {
   deadline: 'Deadline first',
   priority: 'Priority first',
   newest: 'Newest first',
-  name: 'Project A–Z',
+  name: 'Title A–Z',
 }
 type View = 'grid' | 'list'
 
@@ -357,10 +357,15 @@ function Board(props: BoardProps) {
         <>
           <header className="page-header" id="work" tabIndex={-1}>
             <div>
-              <p className="breadcrumb">
-                {team.name} · {team.timeZone}
+              <p className="breadcrumb">{team.name}</p>
+              <h1>{archive ? 'Archived assignments' : 'Assignments'}</h1>
+              <p className="page-help">
+                {archive
+                  ? 'Restore anything you want to bring back.'
+                  : manage
+                    ? 'Check off completed work. Select a title for details.'
+                    : 'Select an assignment to see its details.'}
               </p>
-              <h1>{archive ? 'Archive' : 'Team assignments'}</h1>
             </div>
             {manage && !archive && (
               <button
