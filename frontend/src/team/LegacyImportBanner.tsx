@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { errorMessage, type Assignment, type Team, type Person } from '../lib/api.ts'
 import { importLegacyAssignments, parseLegacy, readLegacyAssignments } from '../lib/legacy-import.ts'
 
@@ -22,6 +22,8 @@ export function LegacyImportBanner({
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState('')
   const [errors, setErrors] = useState<string[]>([])
+  const selection = useRef(0)
+  const [reading, setReading] = useState(false)
   if (!manual && (hidden || (!entries.length && !result))) return null
   async function start() {
     setBusy(true)
@@ -59,26 +61,35 @@ export function LegacyImportBanner({
           <input
             type="file"
             accept=".json,application/json"
-            disabled={busy}
+            disabled={busy || reading}
             onChange={async (e) => {
               const file = e.target.files?.[0]
               if (!file) return
+              const current = ++selection.current
+              setReading(true)
               setResult('')
               setErrors([])
               setEntries([])
               try {
-                setEntries(parseLegacy(await file.text()))
+                const parsed = parseLegacy(await file.text())
+                if (current !== selection.current) return
+                setEntries(parsed)
+                if (!parsed.length) setResult('This file contains no assignments to import.')
               } catch (err) {
-                setErrors([errorMessage(err)])
+                if (current === selection.current) setErrors([errorMessage(err)])
+              } finally {
+                if (current === selection.current) setReading(false)
               }
             }}
           />
         </label>
       )}
+      {manual && <p>Choose a JSON backup from the older tracker. CSV exports cannot be imported.</p>}
+      {reading && <p role="status">Reading backup…</p>}
       {result && <p role="status">{result}</p>}
       {entries.length > 0 && (
         <>
-          <strong>{entries.length} saved in this browser or backup</strong>
+          <strong>{entries.length} assignments ready to import</strong>
           <p>
             {entries
               .slice(0, 4)
@@ -98,7 +109,7 @@ export function LegacyImportBanner({
       ))}
       <button
         className="btn btn-secondary"
-        disabled={busy}
+        disabled={busy || reading}
         onClick={() => {
           setHidden(true)
           onClose()
