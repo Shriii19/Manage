@@ -105,15 +105,15 @@ export function AssignmentForm({
       ]),
     ]
     if (!form.projectName.trim()) {
-      setError('Enter a project name.')
+      setError('Enter a title.')
       return
     }
     if (tasks.length > 30) {
-      setError('Use 30 workstreams or custom tags at most.')
+      setError('Use up to 30 categories. Open More details to change them.')
       return
     }
     if (tasks.some((task) => task.length > 60)) {
-      setError('Each workstream or custom tag must be 60 characters or fewer.')
+      setError('Each category must be 60 characters or fewer. Open More details to change it.')
       return
     }
     if (form.personIds.length > 50) {
@@ -297,7 +297,7 @@ export function AssignmentForm({
               </label>
               <fieldset className="task-box">
                 <legend>
-                  Workstreams <span className="optional">Optional</span>
+                  Categories <span className="optional">Optional</span>
                 </legend>
                 <div className="task-grid task-grid-tags">
                   {TASK_OPTIONS.map((task) => (
@@ -321,7 +321,7 @@ export function AssignmentForm({
               </fieldset>
               <label className="field">
                 <span>
-                  Custom tags <span className="optional">Optional</span>
+                  Other categories <span className="optional">Optional</span>
                 </span>
                 <input
                   value={form.customTasks}

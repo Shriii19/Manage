@@ -34,6 +34,8 @@ export function AssignmentCard({
             className="mark icon-button"
             disabled={pending}
             onClick={onToggle}
+            role="checkbox"
+            aria-checked={Boolean(item.completedAt)}
             aria-label={(item.completedAt ? 'Reopen ' : 'Complete ') + item.projectName}
           >
             <Icon name={pending ? 'clock' : item.completedAt ? 'circleCheck' : 'check'} size={18} />
@@ -45,10 +47,12 @@ export function AssignmentCard({
               {item.projectName}
             </button>
           </h2>
-          <div className="card-tags">
-            {item.tasks.slice(0, 3).join(' · ')}
-            {item.tasks.length > 3 ? ' +' + (item.tasks.length - 3) : ''}
-          </div>
+          {item.tasks.length > 0 && (
+            <div className="card-tags">
+              {item.tasks.slice(0, 3).join(' · ')}
+              {item.tasks.length > 3 ? ' +' + (item.tasks.length - 3) : ''}
+            </div>
+          )}
         </div>
       </div>
       <div className="card-people">
@@ -74,33 +78,36 @@ export function AssignmentCard({
           <>
             {!item.archivedAt && (
               <button
-                className="icon-button"
+                className="card-action"
                 disabled={pending}
                 onClick={onEdit}
                 aria-label={'Edit ' + item.projectName}
                 title="Edit"
               >
                 <Icon name="edit" />
+                Edit
               </button>
             )}
             <button
-              className="icon-button"
+              className="card-action"
               disabled={pending}
               onClick={onArchive}
               aria-label={(item.archivedAt ? 'Restore ' : 'Archive ') + item.projectName}
               title={item.archivedAt ? 'Restore' : 'Archive'}
             >
               <Icon name={item.archivedAt ? 'restore' : 'archive'} />
+              {item.archivedAt ? 'Restore' : 'Archive'}
             </button>
             {item.archivedAt && (
               <button
-                className="icon-button text-danger"
+                className="card-action text-danger"
                 disabled={pending}
                 onClick={onDelete}
                 aria-label={'Delete ' + item.projectName}
                 title="Delete permanently"
               >
                 <Icon name="trash" />
+                Delete
               </button>
             )}
           </>
@@ -113,6 +120,7 @@ export function AssignmentCard({
 export function AssignmentDetails({ item, onClose }: { item: Assignment; onClose: () => void }) {
   const [events, setEvents] = useState<Activity[] | null>(null)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
     historyFor(item)
@@ -125,11 +133,11 @@ export function AssignmentDetails({ item, onClose }: { item: Assignment; onClose
     return () => {
       active = false
     }
-  }, [item])
+  }, [item, attempt])
   const names: Record<string, string> = {
-    projectName: 'Project name',
-    tasks: 'Workstreams',
-    personIds: 'Assignees',
+    projectName: 'Title',
+    tasks: 'Categories',
+    personIds: 'People',
     notes: 'Notes',
     assignDate: 'Start date',
     deadline: 'Deadline',
@@ -150,9 +158,21 @@ export function AssignmentDetails({ item, onClose }: { item: Assignment; onClose
         <p className="full-notes">{item.notes || 'No notes yet.'}</p>
         <h3>Activity</h3>
         {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <div>
+            <p className="error" role="alert">
+              {error}
+            </p>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setError('')
+                setEvents(null)
+                setAttempt((value) => value + 1)
+              }}
+            >
+              Retry activity
+            </button>
+          </div>
         ) : !events ? (
           <p>Loading activity…</p>
         ) : !events.length ? (
