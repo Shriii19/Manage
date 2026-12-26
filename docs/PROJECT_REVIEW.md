@@ -1,6 +1,14 @@
 # Manage project review and fix list
 
+## Second usability and workflow pass
+
+Reviewed the board, search and filters, assignment form and details, activity, People, members and invitations, team preferences, archive, CSV export, legacy import and account screens. Corrected outdated labels and made manual invitation delivery explicit. Grouped pending invitations separately from team members, added reload controls for failed activity and membership requests, improved keyboard and outside-click dismissal of the team menu, restored a visible focus destination when opening dialogs, and added reading and empty-file feedback to legacy imports. Password verification guidance now matches the configured code flow. Destructive card actions retain their warning color.
+
+The local browser pass opened People, members and permissions, preferences, assignment details and its history, edit fields, filters, import guidance and archive. Search no-results and Clear filters, return from archive and cancelling an unchanged edit worked. The 25 regression tests, frontend lint and both builds passed during this pass. These checks used temporary sample data. Google sign-in, actual inbox delivery, deployed routing and backup restoration remain subject to the live-check limitations in the linked record below. No production data was changed in this pass.
+
 ## Simpler everyday workflow
+
+The next clarity pass shortened the page heading to Assignments, added brief guidance, grouped People under Team settings and added visible Edit, Archive, Restore and Delete labels. Completion controls expose their checked state to assistive technology. Optional workstreams are now labelled Categories. The updated board was checked at 390 px and 320 px without horizontal overflow, and completion plus Undo worked in the local browser preview. Frontend lint and both production builds passed.
 
 The main screen now keeps search visible with All, Today and Done tabs. Upcoming and Overdue are available under More filters, with Upcoming excluding today. Team permissions and team creation are grouped under Team settings. Archive, export and import are grouped under More actions.
 
