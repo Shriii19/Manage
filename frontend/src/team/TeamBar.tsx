@@ -55,10 +55,15 @@ export function TeamBar(props: Props) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const personField = useRef<HTMLInputElement>(null)
+  const menu = useRef<HTMLDetailsElement>(null)
   const owner = team?.role === 'owner'
   const manage = owner || team?.role === 'manager'
   const zones = Array.from(new Set(['UTC', zone, ...Intl.supportedValuesOf('timeZone')]))
   function open(next: Panel | null) {
+    if (next && menu.current?.open) {
+      menu.current.open = false
+      menu.current.querySelector<HTMLElement>('summary')?.focus()
+    }
     setPanel(next)
     setError('')
     setNotice('')
@@ -70,6 +75,14 @@ export function TeamBar(props: Props) {
   useEffect(() => {
     if (panel === 'people' && !busy) personField.current?.focus()
   }, [panel, busy])
+  useEffect(() => {
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !menu.current?.contains(event.target) && menu.current)
+        menu.current.open = false
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [])
   async function run(action: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -99,7 +112,7 @@ export function TeamBar(props: Props) {
       await action()
       setEmail('')
       await refresh()
-      setNotice('Team access updated.')
+      setNotice('Members and invitations updated.')
     })
   }
   async function save() {
@@ -138,13 +151,22 @@ export function TeamBar(props: Props) {
         )}
         {team && (
           <>
-            <button className="btn btn-secondary" disabled={props.loading} onClick={() => open('people')}>
-              <Icon name="users" size={16} />
-              People · {people.length}
-            </button>
-            <details className="team-menu">
+            <details
+              ref={menu}
+              className="team-menu"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && menu.current?.open) {
+                  event.stopPropagation()
+                  menu.current.open = false
+                  menu.current.querySelector<HTMLElement>('summary')?.focus()
+                }
+              }}
+            >
               <summary className="btn btn-secondary">Team settings</summary>
               <div className="team-menu-items">
+                <button className="text-button" disabled={props.loading} onClick={() => open('people')}>
+                  People · {people.length}
+                </button>
                 <button className="text-button" onClick={() => open('access')}>
                   Members & permissions
                 </button>
@@ -169,9 +191,16 @@ export function TeamBar(props: Props) {
           onClose={() => open(null)}
         >
           {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
+            <div>
+              <p role="alert" className="error">
+                {error}
+              </p>
+              {panel === 'access' && (
+                <button className="btn btn-secondary" disabled={busy} onClick={() => void run(refresh)}>
+                  Refresh members and invitations
+                </button>
+              )}
+            </div>
           )}
           {notice && (
             <p role="status" className="notice">
@@ -237,7 +266,10 @@ export function TeamBar(props: Props) {
             )}
             {team && panel === 'people' && (
               <>
-                <p>These names can be assigned work. To give someone sign-in access, use Team access.</p>
+                <p>
+                  These people can be assigned work. To invite someone to use the app, open Members &amp;
+                  permissions in Team settings.
+                </p>
                 {manage && (
                   <form
                     className="inline-actions"
@@ -248,6 +280,7 @@ export function TeamBar(props: Props) {
                   >
                     <input
                       ref={personField}
+                      data-autofocus
                       required
                       aria-label="New person name"
                       value={name}
@@ -261,7 +294,7 @@ export function TeamBar(props: Props) {
                     <button className="btn btn-primary">Add person</button>
                   </form>
                 )}
-                {people.length === 0 && <p>No assignees yet. You can still create work.</p>}
+                {people.length === 0 && <p>No people added yet. You can still add assignments.</p>}
                 <div>
                   {people.map((person) => (
                     <div key={person.id} className="person-row">
@@ -307,7 +340,7 @@ export function TeamBar(props: Props) {
                     }}
                   >
                     <label className="field">
-                      Account email
+                      Invite someone by email
                       <input
                         value={email}
                         type="email"
@@ -336,11 +369,14 @@ export function TeamBar(props: Props) {
                       </button>
                     </div>
                     <small>
-                      Share the link privately with the invited email. Links expire in seven days. Creating a
-                      new link replaces the old one.
+                      No email is sent automatically. Copy and share the link with the invited person. They
+                      must sign in with that email. Links expire in seven days. Creating a new link replaces
+                      the old one.
                     </small>
                   </form>
                 )}
+                {manage && <h3>Pending invitations</h3>}
+                {manage && !busy && !error && !invites.length && <p>No pending invitations.</p>}
                 {invites.map((invite) => {
                   const url = location.origin + '/#invite=' + invite.id
                   return (
@@ -371,10 +407,11 @@ export function TeamBar(props: Props) {
                     </div>
                   )
                 })}
+                <h3>Team members</h3>
                 {members.map((m) => {
                   const self = m.userId === userId
                   return (
-                    <section className="account-row" key={m.userId}>
+                    <section className="account-row" aria-label={m.name + ' membership'} key={m.userId}>
                       <strong>
                         {m.name}
                         {self ? ' (you)' : ''} · {m.role}
@@ -382,7 +419,7 @@ export function TeamBar(props: Props) {
                       <small>{m.email}</small>
                       {owner && (
                         <label className="field">
-                          Linked assignee
+                          Name used on assignments
                           <select
                             value={m.personId ?? ''}
                             onChange={(e) => {
@@ -390,7 +427,7 @@ export function TeamBar(props: Props) {
                               access(() => linkPerson(team.id, m.userId, value || null))
                             }}
                           >
-                            <option value="">No linked name</option>
+                            <option value="">Not linked to a person</option>
                             {people.map((p) => (
                               <option
                                 key={p.id}
