@@ -74,8 +74,7 @@ export function AuthPage() {
         if (!name.trim()) throw new Error('Enter your full name.')
         const result = await authClient.signUp.email({ name: name.trim(), email: address, password })
         check(result)
-        if (!result.data?.token)
-          change('verify', 'Check your inbox. Enter the code below or follow the verification link.')
+        if (!result.data?.token) change('verify', 'Check your inbox and enter the verification code below.')
       } else if (signIn) check(await authClient.signIn.email({ email: address, password }))
       else if (mode === 'forgot') await sendCode('reset')
       else if (mode === 'reset') {
