@@ -5,7 +5,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.url({protocol: /^postgres(ql)?$/}),
   NEON_AUTH_URL: z.httpUrl(),
-  FRONTEND_URL: z.url().default("http://localhost:5173"),
+  FRONTEND_URL: z.url().default(process.env.RENDER_EXTERNAL_URL || "http://localhost:5173"),
+  SERVE_FRONTEND: z.enum(["true", "false"]).default("false"),
 });
 
 const parsed = envSchema.safeParse(process.env);
