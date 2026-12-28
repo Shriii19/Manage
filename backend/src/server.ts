@@ -1,6 +1,8 @@
 import "./lib/dns-ipv4-fallback.js";
 import cors from "cors";
 import express from "express";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { connectDatabase, db, initializeDatabase } from "./db/client.js";
 import { env } from "./env.js";
@@ -31,6 +33,17 @@ app.get("/ready", async (_req, res) => {
 app.use("/api", createAuthMiddleware(env.NEON_AUTH_URL));
 app.use("/api/me", meRouter);
 app.use("/api/teams", teamsRouter);
+
+// Keep unknown API routes as JSON errors instead of returning the SPA document.
+app.use("/api", notFound);
+if (env.SERVE_FRONTEND === "true") {
+  const frontend = resolve(dirname(fileURLToPath(import.meta.url)), "../../frontend/dist");
+  app.use(express.static(frontend));
+  app.get("/{*path}", (req, res, next) => {
+    if (!req.accepts("html")) return next();
+    res.sendFile(resolve(frontend, "index.html"));
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);
