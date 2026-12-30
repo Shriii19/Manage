@@ -207,3 +207,7 @@ test('preferences remain optional if storage cannot be read or written', () => {
 test('due filters treat overdue assignments as not due today', () => {
   assert.equal(dueMatches(assignment({ deadline: '2026-10-29' }), 'today', today), false)
 })
+
+test('due filters exclude future assignments from today', () => {
+  assert.equal(dueMatches(assignment({ deadline: '2026-10-31' }), 'today', today), false)
+})
