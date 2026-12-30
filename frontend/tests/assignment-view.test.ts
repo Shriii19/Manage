@@ -203,3 +203,7 @@ test('preferences remain optional if storage cannot be read or written', () => {
     else Reflect.deleteProperty(globalThis, 'localStorage')
   }
 })
+
+test('due filters treat overdue assignments as not due today', () => {
+  assert.equal(dueMatches(assignment({ deadline: '2026-10-29' }), 'today', today), false)
+})
