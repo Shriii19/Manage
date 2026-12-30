@@ -10,6 +10,7 @@ import { createAuthMiddleware } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { meRouter } from "./routes/me.js";
 import { teamsRouter } from "./routes/teams.js";
+import { frontendRouter } from "./lib/frontend.js";
 
 initializeDatabase(connectDatabase(env.DATABASE_URL));
 const app = express();
@@ -38,11 +39,7 @@ app.use("/api/teams", teamsRouter);
 app.use("/api", notFound);
 if (env.SERVE_FRONTEND === "true") {
   const frontend = resolve(dirname(fileURLToPath(import.meta.url)), "../../frontend/dist");
-  app.use(express.static(frontend));
-  app.get("/{*path}", (req, res, next) => {
-    if (!req.accepts("html")) return next();
-    res.sendFile(resolve(frontend, "index.html"));
-  });
+  app.use(frontendRouter(frontend));
 }
 
 app.use(notFound);
