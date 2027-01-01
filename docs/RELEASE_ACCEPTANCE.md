@@ -16,3 +16,16 @@ This document defines the evidence needed to call the deployment complete. Passi
 | Recovery | Verification and reset codes arrive in an actual inbox and complete their flows | Provider endpoints checked. Inbox completion remains unverified |
 
 No pull request was created. The review did not compare a feature branch with main because no feature-branch baseline was selected. The browser's automatic approval review failed due to a usage limit while attempting to observe Render. This prevents browser publication and signed-in-session verification until browser access is available again. The denial was not treated as evidence that the user's sign-in failed.
+
+## Public release gate
+
+A public release is complete only when the pending hosting, Auth and recovery rows are supported by observed evidence:
+
+- The public URL and Render deployment are recorded.
+- Neon and the provider trust that exact HTTPS origin.
+- A real user can sign in, create or reload work and sign out.
+- Verification and password recovery codes arrive and complete successfully.
+- A phone can use the public site with local development servers stopped.
+- The deployed database and provider configuration remain within the intended release environment.
+
+Local pass status must not be reused as evidence for these hosted checks.
