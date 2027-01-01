@@ -13,3 +13,16 @@ On Render, the backend derives the allowed frontend origin from RENDER_EXTERNAL_
 All current migrations have been applied to the isolated Manage app test project. This blueprint does not apply migrations or change the older Manage database. A separate production database, production email delivery and OAuth configuration require verification before calling this a production release.
 
 After deployment, verify the home page, readiness, unauthenticated API rejection, sign-in redirect, team creation, assignment save and reload, invitation acceptance and sign-out. Repeat on a phone using the deployed address with the local servers stopped. Verify inbox delivery and recovery with an actual inbox. Record the public URL and results in the live verification report.
+
+## Deployment evidence
+
+Keep the deployment record separate from the application configuration:
+
+1. Record the public service URL and Render deployment identifier.
+2. Confirm `/health`, `/ready`, the home page and a frontend route all respond successfully.
+3. Confirm API failures remain JSON and do not serve the SPA fallback.
+4. Use a disposable team for sign-in, creation, reload, invitation and sign-out checks.
+5. Verify Neon's allowed origins include the exact deployed HTTPS origin.
+6. Repeat sign-in and inbox flows with real provider configuration before public release.
+
+Do not mark a check complete until the result includes the account, team, environment or browser boundary used for the test.
