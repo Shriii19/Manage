@@ -80,3 +80,12 @@ This checkout is configured locally for a separate Neon test project. See the [l
 
 The current app uses React, TypeScript, Vite, Express, Drizzle and Neon Postgres. Migrations live in backend/drizzle. The original standalone tracker and Docker database are preserved for legacy recovery.
 
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [Project review](docs/PROJECT_REVIEW.md) | Implementation status, findings and verification boundaries |
+| [Neon live verification](docs/NEON_LIVE_VERIFICATION.md) | Hosted database and Auth verification results |
+| [Deployment preparation](docs/DEPLOYMENT.md) | Render and environment configuration checklist |
+| [Release acceptance](docs/RELEASE_ACCEPTANCE.md) | Evidence required before a public release |
+
